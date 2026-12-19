@@ -79,6 +79,7 @@ krane-next --toggle-launcher
 krane-next --toggle-palette
 krane-next --toggle-control-center
 krane-next --toggle-notifications
+krane-next --toggle-settings
 krane-next --volume-up | --volume-down | --volume-mute
 krane-next --brightness-up | --brightness-down
 krane-next --rotate-next | --rotate-normal | --rotate-right | --rotate-inverted | --rotate-left
@@ -90,11 +91,14 @@ krane-next --reload-config
 
 ## Configuration
 
-Stored atomically in `~/.config/krane-next/config.json` (template at `/usr/share/krane-next/default-config.json`):
-- `pinnedApps`, `panelHeight` (40–72), `showWindowLabels`, `use24HourClock`, `doNotDisturb`, `accentColor`
-- `touchMode`, `animationsEnabled`, `autoRotate`, `rotation`, `keyboardCommand`
-- `wallpaperPath`, `wallpaperFit` (`crop`/`fit`/`stretch`), `wallpaperDir`, `slideshowSeconds`
-- `showWidgets`, `widgets` (`clock`, `sysmon`, `media` enabled flags and normalized coordinates)
+Stored atomically in `~/.config/krane-next/config.json` (template at `/usr/share/krane-next/default-config.json`) and editable live via **Krane Settings** (`W-i`, Control Center gear button, Start Drawer footer, Desktop menu, or Command Palette):
+- **Appearance**: `colorMode` (`"dark"` [default] / `"light"` unified semantic theme system), `fontFamily` (`"Noto Sans"`), `fontSize` (`10–20`, default `15`), `fontScale` (`0.8–1.5`, default `1.0`), `iconTheme` (`""` = auto-detect, prioritizes `Papirus-Dark`/`Papirus`/`Papirus-Light` when installed), `accentColor`, `use24HourClock`, `doNotDisturb`
+- **Bottom Panel / Dock**: `panelVisibility` (`"always"` / `"auto"` / `"intelligent"` / `"never"`), `panelHeight` (`36–84`, default `64`), `panelWidthPercent` (`40–100`, default `100`), `panelFloating` (`false`), `panelHorizontalMargin` (`0–48`, default `16`), `panelBottomMargin` (`0–48`, default `10`), `panelCornerRadius` (`0–32`, default `20`), `panelShowRunningApps` (`true`), `panelShowPinnedApps` (`true`), `panelIconAlignment` (`"left"` / `"center"`), `panelShowActiveIndicator` (`true`), `showWindowLabels` (`true`), `pinnedApps`
+- **Tablet Sizing System** (10.1" FHD `1920×1200` / `1200×1920`, iPadOS-referenced): unified typography ramp (`12`/`14`/`15`/`18`/`24`/`50` px), balanced icon scale (`18`/`22`/`26`/`30` px), `44–48` logical px touch targets, `60` px toolbars, uniform `284×152` `WidgetCard` desktop widgets (`20` px radius, `16` px padding & gutter), and orientation-aware overlay clamping
+- **Motion & Animations** (MT8183 60 FPS GPU-friendly opacity/transform motion): `animationsEnabled` (`true`), `animationIntensity` (`"subtle"` / `"balanced"` [default] / `"expressive"`), `animationSpeed` (`0.5–2.0`, default `1.0`), `reduceMotion` (`false`)
+- **Display & Tablet**: `touchMode`, `autoRotate`, `rotation`, `keyboardCommand`
+- **Weather Widget** (Open-Meteo + offline cache at `~/.cache/krane-next/weather-cache.json`): `weatherCity`, `weatherCountry`, `weatherLatitude`, `weatherLongitude`, `weatherUnit` (`"C"` default / `"F"`), `weatherRefreshMinutes` (`10–180`, default `30`), `weatherShowHighLow` (`true`)
+- **Wallpaper & Widgets**: `wallpaperPath`, `wallpaperFit` (`crop`/`fit`/`stretch`), `wallpaperDir`, `slideshowSeconds`, `showWidgets`, `widgets` (symmetrical 2-column grid with `clock`, `weather`, `calendar`, `sysmon`, `media` enabled flags, normalized coordinates, optional `w`/`h` size, `16` px grid snapping, and one-tap **Reset Grid**)
 
 ## Known Limitations
 

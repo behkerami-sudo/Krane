@@ -1,5 +1,6 @@
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -24,6 +25,7 @@
 #include "services/NotificationService.h"
 #include "services/PowerService.h"
 #include "services/TrayService.h"
+#include "services/WeatherService.h"
 
 namespace {
 
@@ -85,6 +87,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption togglePaletteOpt(QStringLiteral("toggle-palette"), QStringLiteral("Toggle Command Palette"));
     const QCommandLineOption toggleControlOpt(QStringLiteral("toggle-control-center"), QStringLiteral("Toggle Control Center"));
     const QCommandLineOption toggleNotifsOpt(QStringLiteral("toggle-notifications"), QStringLiteral("Toggle Notification Sidebar"));
+    const QCommandLineOption toggleSettingsOpt(QStringLiteral("toggle-settings"), QStringLiteral("Toggle Krane Settings window"));
     const QCommandLineOption volUpOpt(QStringLiteral("volume-up"), QStringLiteral("Increase volume by 5%"));
     const QCommandLineOption volDownOpt(QStringLiteral("volume-down"), QStringLiteral("Decrease volume by 5%"));
     const QCommandLineOption volMuteOpt(QStringLiteral("volume-mute"), QStringLiteral("Toggle audio mute"));
@@ -105,6 +108,7 @@ int main(int argc, char *argv[])
         togglePaletteOpt,
         toggleControlOpt,
         toggleNotifsOpt,
+        toggleSettingsOpt,
         volUpOpt,
         volDownOpt,
         volMuteOpt,
@@ -127,6 +131,7 @@ int main(int argc, char *argv[])
         {togglePaletteOpt, QStringLiteral("toggle-palette")},
         {toggleControlOpt, QStringLiteral("toggle-control-center")},
         {toggleNotifsOpt, QStringLiteral("toggle-notifications")},
+        {toggleSettingsOpt, QStringLiteral("toggle-settings")},
         {volUpOpt, QStringLiteral("volume-up")},
         {volDownOpt, QStringLiteral("volume-down")},
         {volMuteOpt, QStringLiteral("volume-mute")},
@@ -180,6 +185,33 @@ int main(int argc, char *argv[])
     krane::BluetoothService bluetoothService;
     krane::DisplayService displayService;
     krane::KeyboardService keyboardService;
+    krane::WeatherService weatherService;
+
+    // Sync dynamic font and icon theme from centralized ConfigService
+    auto applyAppFont = [&]() {
+        QFont f(configService.fontFamily());
+        const int scaledPx = qBound(10, qRound(configService.fontSize() * configService.fontScale()), 30);
+        f.setPixelSize(scaledPx);
+        QGuiApplication::setFont(f);
+    };
+    auto applyIconTheme = [&](bool notifyReload) {
+        const QString resolved = configService.resolveEffectiveIconTheme();
+        if (!resolved.isEmpty()) {
+            QIcon::setThemeName(resolved);
+        }
+        if (notifyReload) {
+            windowManager.refresh();
+            configService.bumpIconThemeRevision();
+        }
+    };
+    applyAppFont();
+    applyIconTheme(false);
+    QObject::connect(&configService, &krane::ConfigService::fontFamilyChanged, &app, applyAppFont);
+    QObject::connect(&configService, &krane::ConfigService::fontSizeChanged, &app, applyAppFont);
+    QObject::connect(&configService, &krane::ConfigService::fontScaleChanged, &app, applyAppFont);
+    QObject::connect(&configService, &krane::ConfigService::iconThemeChanged, &app, [&]() {
+        applyIconTheme(true);
+    });
 
     // Sync SysStats polling strictly with System Monitor widget visibility
     auto syncSysStatsActive = [&]() {
@@ -188,6 +220,25 @@ int main(int argc, char *argv[])
     syncSysStatsActive();
     QObject::connect(&configService, &krane::ConfigService::showWidgetsChanged, &sysStats, syncSysStatsActive);
     QObject::connect(&configService, &krane::ConfigService::widgetStateChanged, &sysStats, syncSysStatsActive);
+
+    // Sync WeatherService with persistent ConfigService and widget visibility
+    auto syncWeatherConfig = [&]() {
+        weatherService.configure(
+            configService.weatherCity(),
+            configService.weatherCountry(),
+            configService.weatherLatitude(),
+            configService.weatherLongitude(),
+            configService.weatherUnit(),
+            configService.weatherRefreshMinutes()
+        );
+        weatherService.setActive(configService.showWidgets() && configService.isWidgetEnabled(QStringLiteral("weather")));
+    };
+    syncWeatherConfig();
+    QObject::connect(&configService, &krane::ConfigService::weatherLocationChanged, &weatherService, syncWeatherConfig);
+    QObject::connect(&configService, &krane::ConfigService::weatherUnitChanged, &weatherService, syncWeatherConfig);
+    QObject::connect(&configService, &krane::ConfigService::weatherRefreshMinutesChanged, &weatherService, syncWeatherConfig);
+    QObject::connect(&configService, &krane::ConfigService::showWidgetsChanged, &weatherService, syncWeatherConfig);
+    QObject::connect(&configService, &krane::ConfigService::widgetStateChanged, &weatherService, syncWeatherConfig);
 
     // Sync Do Not Disturb between persistent config and live daemon
     notificationService.setDoNotDisturb(configService.doNotDisturb());
@@ -271,6 +322,7 @@ int main(int argc, char *argv[])
         else if (cmd == QStringLiteral("toggle-palette")) shellState.togglePopup(QStringLiteral("palette"));
         else if (cmd == QStringLiteral("toggle-control-center")) shellState.togglePopup(QStringLiteral("control"));
         else if (cmd == QStringLiteral("toggle-notifications")) shellState.togglePopup(QStringLiteral("notifications"));
+        else if (cmd == QStringLiteral("toggle-settings")) shellState.togglePopup(QStringLiteral("settings"));
         else if (cmd == QStringLiteral("volume-up")) audioService.changeVolume(5);
         else if (cmd == QStringLiteral("volume-down")) audioService.changeVolume(-5);
         else if (cmd == QStringLiteral("volume-mute")) audioService.toggleMute();
@@ -308,6 +360,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("bluetoothService"), &bluetoothService);
     ctx->setContextProperty(QStringLiteral("displayService"), &displayService);
     ctx->setContextProperty(QStringLiteral("keyboardService"), &keyboardService);
+    ctx->setContextProperty(QStringLiteral("weatherService"), &weatherService);
 
     QObject::connect(
         &engine,

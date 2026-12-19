@@ -8,23 +8,27 @@ Rectangle {
     property string glyph: ""
     property bool active: false
     property bool danger: false
-    property int iconSize: 18
-    property int horizontalPadding: 10
+    property int iconSize: Theme.iconMd
+    property int horizontalPadding: 14
     signal clicked()
 
-    implicitHeight: Theme.touchMode ? 38 : 34
+    implicitHeight: Theme.controlHeight
     implicitWidth: contentRow.implicitWidth + horizontalPadding * 2
-    radius: Theme.radiusSm
+    radius: Theme.radiusMd
+    scale: mouse.pressed ? Theme.pressScale : 1.0
 
     color: {
-        if (mouse.pressed) return danger ? "#44EF5350" : Theme.bgSurfacePressed
-        if (active) return danger ? "#33EF5350" : Theme.primarySoft
-        if (mouse.containsMouse) return danger ? "#22EF5350" : Theme.bgSurfaceHover
+        if (mouse.pressed) return danger ? Theme.dangerPressed : Theme.bgSurfacePressed
+        if (active) return danger ? Theme.dangerSoft : Theme.primarySoft
+        if (mouse.containsMouse) return danger ? Theme.dangerHover : Theme.bgSurfaceHover
         return "transparent"
     }
 
     Behavior on color {
         ColorAnimation { duration: Theme.animFast }
+    }
+    Behavior on scale {
+        NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut }
     }
 
     Row {

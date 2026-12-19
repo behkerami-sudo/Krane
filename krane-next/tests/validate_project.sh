@@ -40,10 +40,18 @@ function bad(msg) { checks++; fails++; console.error("[FAIL] " + msg); }
 try {
     const cfg = JSON.parse(fs.readFileSync(path.join(root, "config/default-config.json"), "utf8"));
     const requiredKeys = [
-        "pinnedApps", "panelHeight", "showWindowLabels", "use24HourClock",
+        "pinnedApps", "colorMode", "fontFamily", "fontSize", "fontScale", "iconTheme",
+        "panelVisibility", "panelHeight", "panelWidthPercent", "panelFloating",
+        "panelHorizontalMargin", "panelBottomMargin", "panelCornerRadius",
+        "panelShowRunningApps", "panelShowPinnedApps", "panelIconAlignment",
+        "panelShowActiveIndicator", "showWindowLabels", "use24HourClock",
         "doNotDisturb", "accentColor", "wallpaperPath", "wallpaperFit",
         "wallpaperDir", "slideshowSeconds", "showWidgets", "touchMode",
-        "animationsEnabled", "autoRotate", "rotation", "keyboardCommand", "widgets"
+        "animationsEnabled", "animationIntensity", "animationSpeed", "reduceMotion",
+        "autoRotate", "rotation", "keyboardCommand",
+        "weatherCity", "weatherCountry", "weatherLatitude", "weatherLongitude",
+        "weatherUnit", "weatherRefreshMinutes", "weatherShowHighLow",
+        "widgets"
     ];
     const missing = requiredKeys.filter(k => !(k in cfg));
     if (missing.length === 0) ok("default-config.json schema complete");
@@ -177,7 +185,7 @@ if (/wayland|layer-shell|zwlr_/i.test(cmake)) {
 
 // 2i. Verify context properties used in QML are registered in main.cpp
 const registeredProps = new Set([...mainCpp.matchAll(/setContextProperty\s*\(\s*QStringLiteral\("([^"]+)"\)/g)].map(m => m[1]));
-const knownGlobals = ["configService", "shellState", "windowManager", "appIndex", "sysStats", "notificationService", "trayService", "mprisService", "powerService", "audioService", "brightnessService", "networkService", "bluetoothService", "displayService", "keyboardService"];
+const knownGlobals = ["configService", "shellState", "windowManager", "appIndex", "sysStats", "notificationService", "trayService", "mprisService", "powerService", "audioService", "brightnessService", "networkService", "bluetoothService", "displayService", "keyboardService", "weatherService"];
 const missingCtx = knownGlobals.filter(g => !registeredProps.has(g));
 if (missingCtx.length === 0) ok(`All ${knownGlobals.length} QML context properties registered in main.cpp`);
 else bad("Missing context properties in main.cpp: " + missingCtx.join(", "));
@@ -193,8 +201,27 @@ const expectedBindings = [
     "networkService.disconnectWifi()",
     "bluetoothService.toggleDeviceConnection(",
     "trayService.triggerMenuItem(",
-    "Theme.animationsEnabled",
-    "Theme.touchMode"
+    "Theme.motionActive",
+    "property: \"colorMode\"",
+    "Theme.touchMode",
+    "shellState.openSettings(",
+    "configService.colorMode",
+    "configService.resetAppearanceDefaults()",
+    "configService.resetWidgetLayout()",
+    "configService.panelVisibility",
+    "configService.reduceMotion",
+    "configService.animationIntensity",
+    "configService.animationSpeed",
+    "windowManager.openAppWindowCount",
+    "weatherService.searchCities(",
+    "weatherService.refresh(",
+    "weatherService.conditionCategory",
+    "configService.setWeatherLocation(",
+    "configService.setWidgetSize(",
+    "appIndex.recentApps",
+    "appIndex.groupedApps(",
+    "appIndex.clearRecentApps()",
+    "appIndex.removeRecentApp("
 ];
 const missingBindings = expectedBindings.filter(b => !qmlText.includes(b));
 if (missingBindings.length === 0) ok("Key new C++/QML bindings wired in QML");

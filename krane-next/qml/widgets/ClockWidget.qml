@@ -1,18 +1,9 @@
 import QtQuick
 import KraneNext
 
-Rectangle {
+WidgetCard {
     id: root
-    property string widgetId: "clock"
-    property bool editMode: false
-    signal movedTo(real px, real py)
-
-    width: 248
-    height: 112
-    radius: Theme.radiusXl
-    color: Theme.bgWidget
-    border.width: editMode ? 2 : 1
-    border.color: editMode ? Theme.primary : Theme.borderSubtle
+    widgetId: "clock"
 
     property string timeStr: ""
     property string dateStr: ""
@@ -44,15 +35,16 @@ Rectangle {
 
     Column {
         anchors.centerIn: parent
-        spacing: 2
+        spacing: 5
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.timeStr
             color: Theme.textPrimary
             font.family: Theme.fontFamily
-            font.pixelSize: 44
+            font.pixelSize: Theme.fontDisplay
             font.weight: Font.Light
+            lineHeight: 0.95
         }
 
         Text {
@@ -63,13 +55,5 @@ Rectangle {
             font.pixelSize: Theme.fontSm
             font.weight: Font.Medium
         }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        enabled: root.editMode
-        cursorShape: root.editMode ? Qt.SizeAllCursor : Qt.ArrowCursor
-        drag.target: root
-        onReleased: root.movedTo(root.x, root.y)
     }
 }

@@ -539,7 +539,10 @@ bool X11WindowManager::isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMin
                 atom == m_ewmh._NET_WM_WINDOW_TYPE_NOTIFICATION ||
                 atom == m_ewmh._NET_WM_WINDOW_TYPE_MENU ||
                 atom == m_ewmh._NET_WM_WINDOW_TYPE_POPUP_MENU ||
-                atom == m_ewmh._NET_WM_WINDOW_TYPE_TOOLTIP) {
+                atom == m_ewmh._NET_WM_WINDOW_TYPE_TOOLTIP ||
+                atom == m_ewmh._NET_WM_WINDOW_TYPE_TOOLBAR ||
+                atom == m_ewmh._NET_WM_WINDOW_TYPE_COMBO ||
+                atom == m_ewmh._NET_WM_WINDOW_TYPE_DND) {
                 xcb_ewmh_get_atoms_reply_wipe(&types);
                 return true;
             }

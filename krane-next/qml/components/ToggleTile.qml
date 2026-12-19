@@ -13,50 +13,54 @@ Rectangle {
     signal toggled()
     signal expandClicked()
 
-    height: Theme.touchMode ? 62 : 56
-    radius: Theme.radiusMd
+    height: Theme.touchMode ? 68 : 58
+    radius: Theme.radiusLg
     color: {
-        if (!available) return "#401E2530"
+        if (!available) return Theme.bgTileDisabled
         if (active) return mainMouse.containsMouse ? Theme.primaryHover : Theme.primary
-        return mainMouse.containsMouse ? Theme.bgSurfaceHover : "#99242C3A"
+        return mainMouse.containsMouse ? Theme.bgSurfaceHover : Theme.bgTileInactive
     }
     border.width: 1
-    border.color: active ? "#44FFFFFF" : Theme.borderSubtle
+    border.color: active ? Theme.primaryBorder : Theme.borderSubtle
+    scale: mainMouse.pressed ? Theme.pressScale : 1.0
 
     Behavior on color {
         ColorAnimation { duration: Theme.animFast }
     }
+    Behavior on scale {
+        NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeSpring; easing.overshoot: Theme.springOvershoot * 0.5 }
+    }
 
     Row {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 6
-        spacing: 10
+        anchors.leftMargin: 14
+        anchors.rightMargin: 8
+        spacing: Theme.spaceSm
 
         Rectangle {
-            width: 34
-            height: 34
-            radius: 17
+            width: Theme.touchMode ? 40 : 34
+            height: Theme.touchMode ? 40 : 34
+            radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
-            color: root.active ? "#33FFFFFF" : "#22FFFFFF"
+            color: root.active ? "#33FFFFFF" : Theme.bgControl
 
             AppIcon {
                 anchors.centerIn: parent
                 iconName: root.iconName
-                size: 18
+                size: Theme.iconTile
                 opacity: root.available ? 1.0 : 0.45
             }
         }
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 34 - (root.expandable ? 44 : 12)
-            spacing: 1
+            width: parent.width - (Theme.touchMode ? 40 : 34) - (root.expandable ? 50 : 14)
+            spacing: 2
 
             Text {
                 width: parent.width
                 text: root.title
-                color: root.available ? (root.active ? "#FFFFFF" : Theme.textPrimary) : Theme.textMuted
+                color: root.available ? (root.active ? Theme.textOnPrimary : Theme.textPrimary) : Theme.textMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
                 font.weight: Font.DemiBold
@@ -67,7 +71,7 @@ Rectangle {
                 width: parent.width
                 visible: root.subtitle.length > 0
                 text: root.subtitle
-                color: root.active ? "#D9FFFFFF" : Theme.textSecondary
+                color: root.active ? Theme.textOnPrimarySubtle : Theme.textSecondary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontXs
                 elide: Text.ElideRight
@@ -76,17 +80,17 @@ Rectangle {
 
         Rectangle {
             visible: root.expandable
-            width: Theme.touchMode ? 36 : 28
-            height: Theme.touchMode ? 44 : 32
+            width: Theme.touchMode ? 40 : 30
+            height: Theme.touchMode ? 48 : 34
             radius: Theme.radiusSm
             anchors.verticalCenter: parent.verticalCenter
-            color: expandMouse.containsMouse ? "#33FFFFFF" : "transparent"
+            color: expandMouse.containsMouse ? (root.active ? "#33FFFFFF" : Theme.bgSurfaceHover) : "transparent"
 
             Text {
                 anchors.centerIn: parent
                 text: "›"
-                color: root.active ? "#FFFFFF" : Theme.textSecondary
-                font.pixelSize: 18
+                color: root.active ? Theme.textOnPrimary : Theme.textSecondary
+                font.pixelSize: 22
                 font.weight: Font.Bold
             }
 

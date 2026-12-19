@@ -24,6 +24,7 @@ public:
     bool compositorActive() const override { return m_compositorActive; }
 
     QVariantList windows() const override { return m_windows; }
+    int openAppWindowCount() const override { return static_cast<int>(m_windows.size()); }
     QVariantList workspaces() const override { return m_workspaces; }
     int currentWorkspace() const override { return m_currentWorkspace; }
     int workspaceCount() const override { return m_workspaceCount; }

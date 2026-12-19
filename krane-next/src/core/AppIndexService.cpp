@@ -2,14 +2,19 @@
 #include "CoreUtils.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
@@ -28,7 +33,93 @@ AppIndexService::AppIndexService(QObject *parent)
         m_rescanTimer.start();
     });
 
+    loadRecentHistory();
     rescan();
+}
+
+QString AppIndexService::recentHistoryPath()
+{
+    return QDir::homePath() + QStringLiteral("/.config/krane-next/recent-apps.json");
+}
+
+void AppIndexService::loadRecentHistory()
+{
+    QFile file(recentHistoryPath());
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
+
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) return;
+
+    const QJsonArray arr = doc.array();
+    for (const QJsonValue &v : arr) {
+        if (!v.isObject()) continue;
+        const QJsonObject obj = v.toObject();
+        const QString id = obj.value(QStringLiteral("desktopId")).toString().trimmed();
+        if (id.isEmpty()) continue;
+        const int count = qMax(0, obj.value(QStringLiteral("launchCount")).toInt(1));
+        const qint64 ts = static_cast<qint64>(obj.value(QStringLiteral("lastLaunchedMs")).toDouble(0.0));
+        m_launchCounts.insert(id, count);
+        if (ts > 0) m_lastLaunchedMs.insert(id, ts);
+    }
+}
+
+void AppIndexService::saveRecentHistory() const
+{
+    QStringList ids = m_lastLaunchedMs.keys();
+    std::sort(ids.begin(), ids.end(), [this](const QString &a, const QString &b) {
+        return m_lastLaunchedMs.value(a) > m_lastLaunchedMs.value(b);
+    });
+    if (ids.size() > 24) {
+        ids = ids.mid(0, 24);
+    }
+
+    QJsonArray arr;
+    for (const QString &id : ids) {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("desktopId"), id);
+        obj.insert(QStringLiteral("launchCount"), m_launchCounts.value(id, 1));
+        obj.insert(QStringLiteral("lastLaunchedMs"), static_cast<double>(m_lastLaunchedMs.value(id)));
+        arr.append(obj);
+    }
+
+    const QString path = recentHistoryPath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+    out.write(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    out.commit();
+}
+
+QString AppIndexService::formatLastLaunched(qint64 epochMs)
+{
+    if (epochMs <= 0) return QString();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const qint64 deltaSec = qMax<qint64>(0, (nowMs - epochMs) / 1000);
+    if (deltaSec < 60) return QStringLiteral("Just now");
+    if (deltaSec < 3600) return QStringLiteral("%1m ago").arg(deltaSec / 60);
+    if (deltaSec < 86400) return QStringLiteral("%1h ago").arg(deltaSec / 3600);
+    return QDateTime::fromMSecsSinceEpoch(epochMs).date().toString(QStringLiteral("MMM d"));
+}
+
+void AppIndexService::rebuildRecentApps()
+{
+    QList<int> indices;
+    for (int i = 0; i < m_records.size(); ++i) {
+        if (m_records.at(i).lastLaunchedMs > 0) {
+            indices.append(i);
+        }
+    }
+    std::sort(indices.begin(), indices.end(), [this](int a, int b) {
+        return m_records.at(a).lastLaunchedMs > m_records.at(b).lastLaunchedMs;
+    });
+
+    const int limit = qMin(16, indices.size());
+    m_recentApps.clear();
+    m_recentApps.reserve(limit);
+    for (int i = 0; i < limit; ++i) {
+        m_recentApps.append(toVariantMap(m_records.at(indices.at(i))));
+    }
 }
 
 void AppIndexService::setupWatcher(const QStringList &dirs)
@@ -134,6 +225,7 @@ void AppIndexService::rescan()
             AppRecord rec;
             rec.desktopId = desktopId;
             rec.launchCount = m_launchCounts.value(desktopId, 0);
+            rec.lastLaunchedMs = m_lastLaunchedMs.value(desktopId, 0);
 
             QTextStream in(&file);
             while (!in.atEnd()) {
@@ -200,6 +292,7 @@ void AppIndexService::rescan()
     m_categories.sort(Qt::CaseInsensitive);
     m_categories.prepend(QStringLiteral("All"));
 
+    rebuildRecentApps();
     emit appsChanged();
 }
 
@@ -237,6 +330,67 @@ QVariantList AppIndexService::filterApps(const QString &query, const QString &ca
     return result;
 }
 
+QVariantList AppIndexService::groupedApps(const QString &query) const
+{
+    const QVariantList filtered = filterApps(query, QStringLiteral("All"));
+    QHash<QString, QVariantList> buckets;
+    QStringList order;
+
+    for (const QVariant &item : filtered) {
+        const QVariantMap map = item.toMap();
+        const QString cat = map.value(QStringLiteral("category")).toString();
+        if (!buckets.contains(cat)) {
+            order.append(cat);
+        }
+        buckets[cat].append(map);
+    }
+
+    order.sort(Qt::CaseInsensitive);
+    // Keep "Other" cleanly at the end of the library
+    const int otherIdx = order.indexOf(QStringLiteral("Other"));
+    if (otherIdx >= 0 && otherIdx != order.size() - 1) {
+        order.move(otherIdx, order.size() - 1);
+    }
+
+    QVariantList groups;
+    groups.reserve(order.size());
+    for (const QString &cat : order) {
+        QVariantList apps = buckets.value(cat);
+        std::sort(apps.begin(), apps.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value(QStringLiteral("name")).toString()
+                       .compare(b.toMap().value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
+        });
+        groups.append(QVariantMap{
+            {QStringLiteral("category"), cat},
+            {QStringLiteral("apps"), apps},
+        });
+    }
+    return groups;
+}
+
+void AppIndexService::clearRecentApps()
+{
+    m_lastLaunchedMs.clear();
+    for (AppRecord &rec : m_records) {
+        rec.lastLaunchedMs = 0;
+    }
+    saveRecentHistory();
+    rebuildRecentApps();
+    emit appsChanged();
+}
+
+void AppIndexService::removeRecentApp(const QString &desktopId)
+{
+    if (!m_lastLaunchedMs.contains(desktopId)) return;
+    m_lastLaunchedMs.remove(desktopId);
+    if (m_indexById.contains(desktopId)) {
+        m_records[m_indexById.value(desktopId)].lastLaunchedMs = 0;
+    }
+    saveRecentHistory();
+    rebuildRecentApps();
+    emit appsChanged();
+}
+
 QVariantList AppIndexService::pinnedAppEntries(const QStringList &pinnedIds) const
 {
     QVariantList out;
@@ -269,6 +423,10 @@ QVariantList AppIndexService::commandPaletteResults(const QString &query) const
     }
 
     const QList<QVariantMap> quickActions = {
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Krane Settings")}, {QStringLiteral("subtitle"), QStringLiteral("Appearance, fonts, icon themes, bottom panel & animations")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-theme")}, {QStringLiteral("action"), QStringLiteral("open-settings")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Panel Settings")}, {QStringLiteral("subtitle"), QStringLiteral("Visibility, auto-hide, intelligent hide, floating & size")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-display")}, {QStringLiteral("action"), QStringLiteral("open-settings:panel")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Animation Settings")}, {QStringLiteral("subtitle"), QStringLiteral("Motion intensity, speed, and Reduce Motion")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-effects")}, {QStringLiteral("action"), QStringLiteral("open-settings:animations")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Weather Settings")}, {QStringLiteral("subtitle"), QStringLiteral("Choose city, temperature unit (°C/°F) & refresh rate")}, {QStringLiteral("icon"), QStringLiteral("weather-few-clouds")}, {QStringLiteral("action"), QStringLiteral("open-settings:weather")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Control Center")}, {QStringLiteral("subtitle"), QStringLiteral("Audio, Wi-Fi, Bluetooth, Brightness, Rotation")}, {QStringLiteral("icon"), QStringLiteral("preferences-system")}, {QStringLiteral("action"), QStringLiteral("toggle-control")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Notifications")}, {QStringLiteral("subtitle"), QStringLiteral("Open right-edge Notification Center")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-notification-bell")}, {QStringLiteral("action"), QStringLiteral("toggle-notifications")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Do Not Disturb")}, {QStringLiteral("subtitle"), QStringLiteral("Silence notification popups")}, {QStringLiteral("icon"), QStringLiteral("notifications-disabled")}, {QStringLiteral("action"), QStringLiteral("toggle-dnd")}},
@@ -349,8 +507,14 @@ bool AppIndexService::launchApp(const QString &desktopId)
     }
 
     if (ok) {
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
         rec.launchCount += 1;
+        rec.lastLaunchedMs = nowMs;
         m_launchCounts.insert(rec.desktopId, rec.launchCount);
+        m_lastLaunchedMs.insert(rec.desktopId, nowMs);
+        saveRecentHistory();
+        rebuildRecentApps();
+        emit appsChanged();
     } else {
         emit launchFailed(QStringLiteral("Failed to launch %1").arg(rec.name));
     }
@@ -420,6 +584,8 @@ QVariantMap AppIndexService::toVariantMap(const AppRecord &rec)
         {QStringLiteral("icon"), rec.icon.isEmpty() ? QStringLiteral("application-x-executable") : rec.icon},
         {QStringLiteral("category"), rec.category},
         {QStringLiteral("launchCount"), rec.launchCount},
+        {QStringLiteral("lastLaunchedMs"), static_cast<double>(rec.lastLaunchedMs)},
+        {QStringLiteral("lastLaunchedText"), formatLastLaunched(rec.lastLaunchedMs)},
     };
 }
 

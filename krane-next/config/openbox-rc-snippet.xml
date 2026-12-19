@@ -31,6 +31,13 @@
   </action>
 </keybind>
 
+<!-- Krane Settings -->
+<keybind key="W-i">
+  <action name="Execute">
+    <command>krane-next --toggle-settings</command>
+  </action>
+</keybind>
+
 <!-- Screen Rotation & Tablet Controls -->
 <keybind key="W-r">
   <action name="Execute">

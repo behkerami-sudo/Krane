@@ -4,22 +4,61 @@ import KraneNext
 
 Window {
     id: osd
-    width: 248
-    height: 54
-    visible: shellState.osdVisible
+    width: 264
+    height: 56
+    property bool isOpen: shellState.osdVisible
+    property bool closing: false
+    visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.ToolTip | Qt.WindowDoesNotAcceptFocus
     title: "Krane Next OSD"
 
-    onVisibleChanged: {
-        if (visible) {
+    onIsOpenChanged: {
+        if (isOpen) {
+            closeTimer.stop()
+            closing = false
+            visible = true
             windowManager.configureOverlayWindow(osd, true, true, "osd")
+            osdCard.opacity = 1.0
+            osdCard.scale = 1.0
+        } else if (visible) {
+            if (!Theme.motionActive) {
+                visible = false
+                return
+            }
+            closing = true
+            osdCard.opacity = 0.0
+            osdCard.scale = Theme.popupStartScale
+            closeTimer.interval = Theme.animFast + 10
+            closeTimer.restart()
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        repeat: false
+        onTriggered: {
+            osd.closing = false
+            osd.visible = false
         }
     }
 
     GlassCard {
+        id: osdCard
         anchors.fill: parent
-        radius: 27
+        radius: 28
+        opacity: 0.0
+        scale: Theme.popupStartScale
+        transformOrigin: Item.Center
+
+        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.animFast
+                easing.type: osd.closing ? Theme.easeIn : Theme.easeSpring
+                easing.overshoot: Theme.springOvershoot * 0.55
+            }
+        }
 
         Row {
             anchors.fill: parent
@@ -30,7 +69,7 @@ Window {
             AppIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: shellState.osdIcon || "audio-volume-high"
-                size: 20
+                size: Theme.iconMd
             }
 
             Column {
@@ -50,7 +89,7 @@ Window {
                     width: parent.width
                     height: 5
                     radius: 3
-                    color: "#33FFFFFF"
+                    color: Theme.bgTrack
 
                     Rectangle {
                         height: parent.height

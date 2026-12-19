@@ -30,6 +30,22 @@ void ShellState::togglePopup(const QString &popup)
     }
 }
 
+void ShellState::setSettingsSection(const QString &section)
+{
+    const QString s = section.trimmed().toLower();
+    if (s.isEmpty() || m_settingsSection == s) return;
+    m_settingsSection = s;
+    emit settingsSectionChanged();
+}
+
+void ShellState::openSettings(const QString &section)
+{
+    if (!section.isEmpty()) {
+        setSettingsSection(section);
+    }
+    setActivePopup(QStringLiteral("settings"));
+}
+
 void ShellState::closeAllPopups()
 {
     setActivePopup(QString());

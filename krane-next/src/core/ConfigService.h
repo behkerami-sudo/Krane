@@ -12,26 +12,60 @@ class ConfigService : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(QStringList pinnedApps READ pinnedApps WRITE setPinnedApps NOTIFY pinnedAppsChanged)
-    Q_PROPERTY(int panelHeight READ panelHeight WRITE setPanelHeight NOTIFY panelHeightChanged)
     Q_PROPERTY(bool showWindowLabels READ showWindowLabels WRITE setShowWindowLabels NOTIFY showWindowLabelsChanged)
     Q_PROPERTY(bool use24HourClock READ use24HourClock WRITE setUse24HourClock NOTIFY use24HourClockChanged)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged)
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY accentColorChanged)
 
+    // Appearance settings
+    Q_PROPERTY(QString colorMode READ colorMode WRITE setColorMode NOTIFY colorModeChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY fontFamilyChanged)
+    Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
+    Q_PROPERTY(double fontScale READ fontScale WRITE setFontScale NOTIFY fontScaleChanged)
+    Q_PROPERTY(QString iconTheme READ iconTheme WRITE setIconTheme NOTIFY iconThemeChanged)
+    Q_PROPERTY(int iconThemeRevision READ iconThemeRevision NOTIFY iconThemeRevisionChanged)
+
+    // Bottom panel settings
+    Q_PROPERTY(QString panelVisibility READ panelVisibility WRITE setPanelVisibility NOTIFY panelVisibilityChanged)
+    Q_PROPERTY(int panelHeight READ panelHeight WRITE setPanelHeight NOTIFY panelHeightChanged)
+    Q_PROPERTY(int panelWidthPercent READ panelWidthPercent WRITE setPanelWidthPercent NOTIFY panelWidthPercentChanged)
+    Q_PROPERTY(bool panelFloating READ panelFloating WRITE setPanelFloating NOTIFY panelFloatingChanged)
+    Q_PROPERTY(int panelHorizontalMargin READ panelHorizontalMargin WRITE setPanelHorizontalMargin NOTIFY panelHorizontalMarginChanged)
+    Q_PROPERTY(int panelBottomMargin READ panelBottomMargin WRITE setPanelBottomMargin NOTIFY panelBottomMarginChanged)
+    Q_PROPERTY(int panelCornerRadius READ panelCornerRadius WRITE setPanelCornerRadius NOTIFY panelCornerRadiusChanged)
+    Q_PROPERTY(bool panelShowRunningApps READ panelShowRunningApps WRITE setPanelShowRunningApps NOTIFY panelShowRunningAppsChanged)
+    Q_PROPERTY(bool panelShowPinnedApps READ panelShowPinnedApps WRITE setPanelShowPinnedApps NOTIFY panelShowPinnedAppsChanged)
+    Q_PROPERTY(QString panelIconAlignment READ panelIconAlignment WRITE setPanelIconAlignment NOTIFY panelIconAlignmentChanged)
+    Q_PROPERTY(bool panelShowActiveIndicator READ panelShowActiveIndicator WRITE setPanelShowActiveIndicator NOTIFY panelShowActiveIndicatorChanged)
+
+    // Wallpaper & desktop widgets
     Q_PROPERTY(QString wallpaperPath READ wallpaperPath WRITE setWallpaperPath NOTIFY wallpaperPathChanged)
     Q_PROPERTY(QString wallpaperFit READ wallpaperFit WRITE setWallpaperFit NOTIFY wallpaperFitChanged)
     Q_PROPERTY(QString wallpaperDir READ wallpaperDir WRITE setWallpaperDir NOTIFY wallpaperDirChanged)
     Q_PROPERTY(int slideshowSeconds READ slideshowSeconds WRITE setSlideshowSeconds NOTIFY slideshowSecondsChanged)
-
     Q_PROPERTY(bool showWidgets READ showWidgets WRITE setShowWidgets NOTIFY showWidgetsChanged)
     Q_PROPERTY(bool editWidgets READ editWidgets WRITE setEditWidgets NOTIFY editWidgetsChanged)
     Q_PROPERTY(QVariantMap widgetState READ widgetState NOTIFY widgetStateChanged)
 
+    // Tablet, display, and motion settings
     Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY animationsEnabledChanged)
+    Q_PROPERTY(QString animationIntensity READ animationIntensity WRITE setAnimationIntensity NOTIFY animationIntensityChanged)
+    Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY animationSpeedChanged)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY reduceMotionChanged)
     Q_PROPERTY(bool autoRotate READ autoRotate WRITE setAutoRotate NOTIFY autoRotateChanged)
     Q_PROPERTY(QString rotation READ rotation WRITE setRotation NOTIFY rotationChanged)
     Q_PROPERTY(QString keyboardCommand READ keyboardCommand WRITE setKeyboardCommand NOTIFY keyboardCommandChanged)
+
+    // Weather widget settings
+    Q_PROPERTY(QString weatherCity READ weatherCity NOTIFY weatherLocationChanged)
+    Q_PROPERTY(QString weatherCountry READ weatherCountry NOTIFY weatherLocationChanged)
+    Q_PROPERTY(double weatherLatitude READ weatherLatitude NOTIFY weatherLocationChanged)
+    Q_PROPERTY(double weatherLongitude READ weatherLongitude NOTIFY weatherLocationChanged)
+    Q_PROPERTY(QString weatherUnit READ weatherUnit WRITE setWeatherUnit NOTIFY weatherUnitChanged)
+    Q_PROPERTY(int weatherRefreshMinutes READ weatherRefreshMinutes WRITE setWeatherRefreshMinutes NOTIFY weatherRefreshMinutesChanged)
+    Q_PROPERTY(bool weatherShowHighLow READ weatherShowHighLow WRITE setWeatherShowHighLow NOTIFY weatherShowHighLowChanged)
+
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
 
 public:
@@ -42,9 +76,6 @@ public:
 
     QStringList pinnedApps() const { return m_pinnedApps; }
     void setPinnedApps(const QStringList &apps);
-
-    int panelHeight() const { return m_panelHeight; }
-    void setPanelHeight(int height);
 
     bool showWindowLabels() const { return m_showWindowLabels; }
     void setShowWindowLabels(bool show);
@@ -58,6 +89,64 @@ public:
     QString accentColor() const { return m_accentColor; }
     void setAccentColor(const QString &color);
 
+    // Appearance
+    QString colorMode() const { return m_colorMode; }
+    void setColorMode(const QString &mode);
+
+    QString fontFamily() const { return m_fontFamily; }
+    void setFontFamily(const QString &family);
+
+    int fontSize() const { return m_fontSize; }
+    void setFontSize(int size);
+
+    double fontScale() const { return m_fontScale; }
+    void setFontScale(double scale);
+
+    QString iconTheme() const { return m_iconTheme; }
+    void setIconTheme(const QString &theme);
+
+    int iconThemeRevision() const { return m_iconThemeRevision; }
+    Q_INVOKABLE void bumpIconThemeRevision();
+
+    Q_INVOKABLE QStringList availableIconThemes() const;
+    Q_INVOKABLE QStringList availableFontFamilies() const;
+    Q_INVOKABLE QString resolveEffectiveIconTheme() const;
+
+    // Bottom panel
+    QString panelVisibility() const { return m_panelVisibility; }
+    void setPanelVisibility(const QString &mode);
+
+    int panelHeight() const { return m_panelHeight; }
+    void setPanelHeight(int height);
+
+    int panelWidthPercent() const { return m_panelWidthPercent; }
+    void setPanelWidthPercent(int pct);
+
+    bool panelFloating() const { return m_panelFloating; }
+    void setPanelFloating(bool floating);
+
+    int panelHorizontalMargin() const { return m_panelHorizontalMargin; }
+    void setPanelHorizontalMargin(int margin);
+
+    int panelBottomMargin() const { return m_panelBottomMargin; }
+    void setPanelBottomMargin(int margin);
+
+    int panelCornerRadius() const { return m_panelCornerRadius; }
+    void setPanelCornerRadius(int radius);
+
+    bool panelShowRunningApps() const { return m_panelShowRunningApps; }
+    void setPanelShowRunningApps(bool show);
+
+    bool panelShowPinnedApps() const { return m_panelShowPinnedApps; }
+    void setPanelShowPinnedApps(bool show);
+
+    QString panelIconAlignment() const { return m_panelIconAlignment; }
+    void setPanelIconAlignment(const QString &alignment);
+
+    bool panelShowActiveIndicator() const { return m_panelShowActiveIndicator; }
+    void setPanelShowActiveIndicator(bool show);
+
+    // Wallpaper & widgets
     QString wallpaperPath() const { return m_wallpaperPath; }
     void setWallpaperPath(const QString &path);
 
@@ -78,11 +167,21 @@ public:
 
     QVariantMap widgetState() const { return m_widgetState; }
 
+    // Tablet, display & motion
     bool touchMode() const { return m_touchMode; }
     void setTouchMode(bool enabled);
 
     bool animationsEnabled() const { return m_animationsEnabled; }
     void setAnimationsEnabled(bool enabled);
+
+    QString animationIntensity() const { return m_animationIntensity; }
+    void setAnimationIntensity(const QString &intensity);
+
+    double animationSpeed() const { return m_animationSpeed; }
+    void setAnimationSpeed(double speed);
+
+    bool reduceMotion() const { return m_reduceMotion; }
+    void setReduceMotion(bool reduce);
 
     bool autoRotate() const { return m_autoRotate; }
     void setAutoRotate(bool enabled);
@@ -93,6 +192,20 @@ public:
     QString keyboardCommand() const { return m_keyboardCommand; }
     void setKeyboardCommand(const QString &cmd);
 
+    // Weather
+    QString weatherCity() const { return m_weatherCity; }
+    QString weatherCountry() const { return m_weatherCountry; }
+    double weatherLatitude() const { return m_weatherLatitude; }
+    double weatherLongitude() const { return m_weatherLongitude; }
+    QString weatherUnit() const { return m_weatherUnit; }
+    void setWeatherUnit(const QString &unit);
+    int weatherRefreshMinutes() const { return m_weatherRefreshMinutes; }
+    void setWeatherRefreshMinutes(int minutes);
+    bool weatherShowHighLow() const { return m_weatherShowHighLow; }
+    void setWeatherShowHighLow(bool show);
+    Q_INVOKABLE void setWeatherLocation(const QString &city, const QString &country, double lat, double lon);
+    Q_INVOKABLE void clearWeatherLocation();
+
     QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void load();
@@ -100,19 +213,44 @@ public:
     Q_INVOKABLE void togglePin(const QString &desktopId);
     Q_INVOKABLE bool isPinned(const QString &desktopId) const;
     Q_INVOKABLE void setWidgetPosition(const QString &widgetId, double normX, double normY);
+    Q_INVOKABLE void setWidgetSize(const QString &widgetId, int w, int h);
     Q_INVOKABLE void setWidgetEnabled(const QString &widgetId, bool enabled);
     Q_INVOKABLE QVariantMap widgetConfig(const QString &widgetId) const;
     Q_INVOKABLE bool isWidgetEnabled(const QString &widgetId) const;
     Q_INVOKABLE void nextWallpaper();
     Q_INVOKABLE void cycleWallpaperFit();
 
+    Q_INVOKABLE void resetAppearanceDefaults();
+    Q_INVOKABLE void resetPanelDefaults();
+    Q_INVOKABLE void resetAnimationDefaults();
+    Q_INVOKABLE void resetWidgetLayout();
+
 signals:
     void pinnedAppsChanged();
-    void panelHeightChanged();
     void showWindowLabelsChanged();
     void use24HourClockChanged();
     void doNotDisturbChanged();
     void accentColorChanged();
+
+    void colorModeChanged();
+    void fontFamilyChanged();
+    void fontSizeChanged();
+    void fontScaleChanged();
+    void iconThemeChanged();
+    void iconThemeRevisionChanged();
+
+    void panelVisibilityChanged();
+    void panelHeightChanged();
+    void panelWidthPercentChanged();
+    void panelFloatingChanged();
+    void panelHorizontalMarginChanged();
+    void panelBottomMarginChanged();
+    void panelCornerRadiusChanged();
+    void panelShowRunningAppsChanged();
+    void panelShowPinnedAppsChanged();
+    void panelIconAlignmentChanged();
+    void panelShowActiveIndicatorChanged();
+
     void wallpaperPathChanged();
     void wallpaperFitChanged();
     void wallpaperDirChanged();
@@ -120,11 +258,19 @@ signals:
     void showWidgetsChanged();
     void editWidgetsChanged();
     void widgetStateChanged();
+
     void touchModeChanged();
     void animationsEnabledChanged();
+    void animationIntensityChanged();
+    void animationSpeedChanged();
+    void reduceMotionChanged();
     void autoRotateChanged();
     void rotationChanged();
     void keyboardCommandChanged();
+    void weatherLocationChanged();
+    void weatherUnitChanged();
+    void weatherRefreshMinutesChanged();
+    void weatherShowHighLowChanged();
     void errorChanged();
 
 private:
@@ -133,28 +279,62 @@ private:
     void scheduleSave();
     void setError(const QString &msg);
     QStringList scanWallpaperDirectory() const;
+    QStringList iconSearchDirectories() const;
 
     QStringList m_pinnedApps;
-    int m_panelHeight = 52;
     bool m_showWindowLabels = true;
     bool m_use24HourClock = true;
     bool m_doNotDisturb = false;
     QString m_accentColor = QStringLiteral("#2196F3");
 
+    // Appearance defaults (iPadOS-referenced 10.1" FHD tablet sizing)
+    QString m_colorMode = QStringLiteral("dark");
+    QString m_fontFamily = QStringLiteral("Noto Sans");
+    int m_fontSize = 15;
+    double m_fontScale = 1.0;
+    QString m_iconTheme; // empty -> auto-detect best installed (prefers Papirus-Dark)
+    int m_iconThemeRevision = 0;
+
+    // Bottom panel defaults
+    QString m_panelVisibility = QStringLiteral("always");
+    int m_panelHeight = 64;
+    int m_panelWidthPercent = 100;
+    bool m_panelFloating = false;
+    int m_panelHorizontalMargin = 16;
+    int m_panelBottomMargin = 10;
+    int m_panelCornerRadius = 20;
+    bool m_panelShowRunningApps = true;
+    bool m_panelShowPinnedApps = true;
+    QString m_panelIconAlignment = QStringLiteral("left");
+    bool m_panelShowActiveIndicator = true;
+
+    // Wallpaper & widgets
     QString m_wallpaperPath;
     QString m_wallpaperFit = QStringLiteral("crop");
     QString m_wallpaperDir;
     int m_slideshowSeconds = 0;
-
     bool m_showWidgets = true;
     bool m_editWidgets = false;
     QVariantMap m_widgetState;
 
+    // Tablet, display & motion defaults (Balanced profile tuned for MT8183)
     bool m_touchMode = true;
     bool m_animationsEnabled = true;
+    QString m_animationIntensity = QStringLiteral("balanced");
+    double m_animationSpeed = 1.0;
+    bool m_reduceMotion = false;
     bool m_autoRotate = false;
     QString m_rotation = QStringLiteral("normal");
     QString m_keyboardCommand;
+
+    // Weather defaults
+    QString m_weatherCity;
+    QString m_weatherCountry;
+    double m_weatherLatitude = 0.0;
+    double m_weatherLongitude = 0.0;
+    QString m_weatherUnit = QStringLiteral("C");
+    int m_weatherRefreshMinutes = 30;
+    bool m_weatherShowHighLow = true;
 
     QString m_lastError;
     bool m_dirty = false;

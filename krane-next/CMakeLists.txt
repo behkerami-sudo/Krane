@@ -76,6 +76,8 @@ qt_add_executable(krane-next
     src/services/DisplayService.cpp
     src/services/KeyboardService.h
     src/services/KeyboardService.cpp
+    src/services/WeatherService.h
+    src/services/WeatherService.cpp
 )
 
 # Register QML files with flat resource aliases inside the KraneNext module
@@ -89,22 +91,43 @@ set(KRANE_QML_FILES
     qml/Main.qml
     qml/theme/Theme.qml
     qml/components/GlassCard.qml
+    qml/components/WidgetCard.qml
     qml/components/ActionButton.qml
     qml/components/ToggleTile.qml
     qml/components/StyledSlider.qml
     qml/components/AppIcon.qml
     qml/components/ContextMenu.qml
+    qml/components/SettingSwitch.qml
+    qml/components/SettingDropdown.qml
+    qml/components/SegmentedControl.qml
+    qml/components/WeatherIcon.qml
+    qml/components/ProgramIconTile.qml
     qml/windows/DesktopLayer.qml
     qml/windows/BottomPanel.qml
     qml/windows/StartDrawer.qml
     qml/windows/CommandPalette.qml
     qml/windows/ControlCenter.qml
     qml/windows/NotificationSidebar.qml
+    qml/windows/SettingsWindow.qml
     qml/windows/ToastOverlay.qml
     qml/windows/OsdPopup.qml
     qml/widgets/ClockWidget.qml
+    qml/widgets/CalendarWidget.qml
     qml/widgets/SystemMonitorWidget.qml
     qml/widgets/MediaWidget.qml
+    qml/widgets/WeatherWidget.qml
+)
+
+set(KRANE_WEATHER_SVGS
+    qml/assets/weather/cloud-outline.svg
+    qml/assets/weather/cloud-filled.svg
+    qml/assets/weather/sun-center.svg
+    qml/assets/weather/sun-small.svg
+    qml/assets/weather/drop.svg
+    qml/assets/weather/flake-x.svg
+    qml/assets/weather/flake-plus.svg
+    qml/assets/weather/bolt.svg
+    qml/assets/weather/mist.svg
 )
 
 foreach(QML_FILE ${KRANE_QML_FILES})
@@ -114,10 +137,16 @@ foreach(QML_FILE ${KRANE_QML_FILES})
     endif()
 endforeach()
 
+foreach(SVG_FILE ${KRANE_WEATHER_SVGS})
+    get_filename_component(SVG_NAME ${SVG_FILE} NAME)
+    set_source_files_properties(${SVG_FILE} PROPERTIES QT_RESOURCE_ALIAS "weather/${SVG_NAME}")
+endforeach()
+
 qt_add_qml_module(krane-next
     URI KraneNext
     VERSION 1.0
     QML_FILES ${KRANE_QML_FILES}
+    RESOURCES ${KRANE_WEATHER_SVGS}
     NO_RESOURCE_TARGET_PATH
 )
 

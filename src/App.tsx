@@ -12,9 +12,19 @@ import {
   TestTube2,
   Wrench,
   BookOpen,
+  Monitor,
 } from "lucide-react";
+import landscapeSnapshot from "./assets/images/krane_landscape_snapshot_1797684047647.jpg";
+import portraitSnapshot from "./assets/images/krane_portrait_snapshot_1797684047700.jpg";
+import weatherSettingsSnapshot from "./assets/images/krane_settings_weather_1797716659961.jpg";
+import unifiedDarkSnapshot from "./assets/images/krane_unified_dark_1797718411253.jpg";
+import unifiedLightSnapshot from "./assets/images/krane_unified_light_1797718415243.jpg";
+import programsLightSnapshot from "./assets/images/krane_programs_light_1797719680636.jpg";
+import programsDarkSnapshot from "./assets/images/krane_programs_dark_1797719680985.jpg";
+import programsFlatLightSnapshot from "./assets/images/krane_programs_flat_light_1797720069084.jpg";
+import programsFlatDarkSnapshot from "./assets/images/krane_programs_flat_dark_1797720070094.jpg";
 
-type SectionId = "fixes" | "tests" | "build" | "install" | "limits";
+type SectionId = "snapshot" | "fixes" | "tests" | "build" | "install" | "limits";
 
 interface FixGroup {
   category: string;
@@ -147,6 +157,121 @@ const FIX_GROUPS: FixGroup[] = [
       },
     ],
   },
+  {
+    category: "Krane Settings, Bottom Panel & Motion Design",
+    items: [
+      {
+        target: "qml/windows/SettingsWindow.qml (new)",
+        summary:
+          "Responsive tablet-friendly settings window (sidebar >= 640 px, compact tabs < 640 px) reusing ConfigService with 4 pages: Appearance (font family, size 10-20 px, scale 0.8-1.5, auto-detected icon themes surfacing Papirus/Papirus-Dark/Papirus-Light, live preview), Bottom Panel, Animations, and Display & Tablet.",
+      },
+      {
+        target: "qml/components/{SettingSwitch,SettingDropdown,SegmentedControl}.qml (new)",
+        summary:
+          "Reusable touch-friendly controls following Krane Next's visual language with zero heavyweight dependencies.",
+      },
+      {
+        target: "BottomPanel.qml, Main.qml & X11WindowManager",
+        summary:
+          "Unified dock supporting Always Show, Auto Hide, Intelligent Hide (tracks real openAppWindowCount, filtering out TOOLBAR/COMBO/DND), and Never Show; floating or full-width geometry (height 36-80 px, width 40-100%, margins 0-48 px, corner radius 0-32 px), pinned/running toggles, left/center icon alignment, active indicator toggle, and 6 px edge reveal strip.",
+      },
+      {
+        target: "Theme.qml, IconProvider & UI Overlays",
+        summary:
+          "iPadOS-inspired GPU-friendly opacity/transform motion (120-250 ms, Balanced default for MT8183, Subtle/Balanced/Expressive intensity, 0.5-2.0x speed, Reduce Motion & Animations Off overrides) applied across Start Drawer, Control Center, Command Palette, Notification Sidebar, ToastOverlay, OSD, and Dock; live icon reloads via ?rev= cache-busting and QGuiApplication::setFont().",
+      },
+      {
+        target: "main.cpp, openbox-rc-snippet.xml & CMakeLists.txt",
+        summary:
+          "Added --toggle-settings IPC (W-i Openbox binding), Settings entry points (Control Center gear, Start Drawer footer, Desktop menu, Command Palette), live font/icon theme sync, and registered all 4 new QML files in CMakeLists.txt.",
+      },
+    ],
+  },
+  {
+    category: "Dynamic Weather Widget (Open-Meteo & Animated Icons)",
+    items: [
+      {
+        target: "src/services/WeatherService.{h,cpp} (new)",
+        summary:
+          "Async Qt6::Network client for Open-Meteo forecasts and city geocoding search with atomic offline JSON caching (~/.cache/krane-next/weather-cache.json), 12 s timeout, auto-pause when widget is hidden, and °C/°F unit conversion.",
+      },
+      {
+        target: "qml/components/WeatherIcon.qml & qml/assets/weather/*.svg (new)",
+        summary:
+          "GPU-friendly animated weather icons using 9 static SVG layers derived from the provided single-stroke lavender icon set (clear, partly-cloudy, cloudy, rain, thunderstorm, snow, fog); animations stop completely when hidden or Reduce Motion is enabled.",
+      },
+      {
+        target: "qml/widgets/WeatherWidget.qml (new) & DesktopLayer.qml",
+        summary:
+          "iPadOS-inspired resizable widget (compact/standard/expanded densities, drag + bottom-right resize handle persisted via ConfigService::setWidgetSize) with clean unconfigured, loading, offline/cached, and retry error states.",
+      },
+      {
+        target: "SettingsWindow.qml, ConfigService & CommandPalette",
+        summary:
+          "Added dedicated Weather page in Krane Settings (city search & selection, manual refresh, Clear, °C default / °F toggle, high/low toggle, auto-refresh interval 15-120 min, enable/disable switch) plus persistent config keys and Weather Settings palette shortcut.",
+      },
+    ],
+  },
+  {
+    category: "10.1\" FHD Tablet Sizing System (iPadOS-Referenced)",
+    items: [
+      {
+        target: "qml/theme/Theme.qml, ConfigService & default-config.json",
+        summary:
+          "Unified tablet sizing tokens for 1920x1200 / 1200x1920: 15px base font with 12/14/15/18/24/50px ramp, balanced 18/22/26/30px icon scale, 44-48px touch targets, 60px toolbars, 64px default dock (clamp 36-84px), 16/10px floating margins, and 20px dock radius.",
+      },
+      {
+        target: "qml/components/*.qml & qml/widgets/*.qml",
+        summary:
+          "Standardized all 7 reusable controls (ActionButton, ToggleTile, SettingSwitch, SettingDropdown, SegmentedControl, ContextMenu, StyledSlider) and all 4 desktop widgets onto a unified 284px column grid (WeatherWidget 284x154 default).",
+      },
+      {
+        target: "qml/Main.qml & qml/windows/*.qml",
+        summary:
+          "Applied orientation-aware clamping (isLandscape) and tablet proportions across BottomPanel (64px dock), StartDrawer (540x660), ControlCenter (420px), CommandPalette (600px), NotificationSidebar (420px), and SettingsWindow (920x690 with 236px sidebar and 680px compact breakpoint).",
+      },
+    ],
+  },
+  {
+    category: "Unified Visual Consistency & Dark/Light Design System",
+    items: [
+      {
+        target: "qml/theme/Theme.qml & ConfigService",
+        summary:
+          "Centralized Dark and Light semantic color system (colorMode: \"dark\" | \"light\") with coordinated panel, surface, card, control, track, dock chip, border, specular highlight, soft shadow, text contrast, weather accent, and status tint tokens plus live Settings toggle and unit-tested validator.",
+      },
+      {
+        target: "qml/components/WidgetCard.qml & qml/widgets/*.qml",
+        summary:
+          "Unified every desktop widget (Clock, Weather, Calendar [new], System Monitor, Media) onto a shared 284x152 WidgetCard frame (20px radius, 16px padding, 16px modular grid snapping, 1px top specular highlight, lightweight 3px offset shadow lip with zero blur shaders) and added one-tap Reset Grid.",
+      },
+      {
+        target: "qml/components/*.qml & qml/windows/*.qml",
+        summary:
+          "Eliminated ad-hoc dark-only alpha hexes across BottomPanel, StartDrawer, ControlCenter, CommandPalette, NotificationSidebar, ToastOverlay, OsdPopup, and SettingsWindow; consolidated all 8 Settings sliders onto shared StyledSlider and replaced the duplicate notification DND switch with SettingSwitch.",
+      },
+    ],
+  },
+  {
+    category: "Programs / Applications Library Redesign",
+    items: [
+      {
+        target: "src/core/AppIndexService.{h,cpp}",
+        summary:
+          "Added persistent recently launched app tracking (~/.config/krane-next/recent-apps.json, atomic QSaveFile), relative timestamps, recentApps property, groupedApps() preserving all existing categories, clearRecentApps(), and removeRecentApp().",
+      },
+      {
+        target: "qml/components/ProgramIconTile.qml (new)",
+        summary:
+          "Created clean flat icon tile rendering original app artwork directly on the open canvas (no pedestals, shadows, bevels, glows, or hover lifts) with subtle hover wash, pin badge, and long-press/right-click context menu signal.",
+      },
+      {
+        target: "qml/windows/StartDrawer.qml, Theme.qml & qml/Main.qml",
+        summary:
+          "Refined the Programs screen to a calm, flat iPadOS + Dribbble composition on a single lightly translucent panel: minimal segmented Library/Favorites/Recent switcher, flat pill instant Search, subtle bordered Recently used cards with Show more/Clear, collapsible Favorites with flat '+' quick-pin tile, collapsible category rows with More/Less, shared ContextMenu, Light/Dark Theme harmony, and preserved Settings/Lock/Power footer.",
+      },
+    ],
+  },
 ];
 
 const TEST_RESULTS = [
@@ -159,15 +284,15 @@ const TEST_RESULTS = [
   {
     name: "Static project integrity suite (Node.js)",
     detail:
-      "JSON schema, XML balance, 65 CMake paths, 56 source/QML registrations & braces, Desktop Entry fields, 13 IPC flags, zero TODO/FIXME/Wayland deps, 15 context properties, key QML bindings",
+      "JSON schema, XML balance, 85 CMake paths, 67 source/QML registrations & braces, Desktop Entry fields, 14 IPC flags, zero TODO/FIXME/Wayland deps, 16 context properties, key QML/Settings/Motion/Weather/Theme/Programs bindings",
     status: "PASS",
     count: "12 / 12",
   },
   {
     name: "C++20 core logic unit tests (g++ 12.2.0)",
-    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests",
+    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests (including colorMode, panel visibility, motion clamping/duration, and weather WMO/unit/coordinate checks)",
     status: "PASS",
-    count: "54 / 54",
+    count: "133 / 133",
   },
   {
     name: "Native Qt 6 CMake build & qmllint",
@@ -276,9 +401,10 @@ function CodeBlock({ label, code }: { label: string; code: string }) {
 }
 
 export default function App() {
-  const [active, setActive] = useState<SectionId>("fixes");
+  const [active, setActive] = useState<SectionId>("snapshot");
 
   const tabs: { id: SectionId; label: string; icon: typeof Wrench }[] = [
+    { id: "snapshot", label: "Visual Snapshot", icon: Monitor },
     { id: "fixes", label: "Implemented Fixes", icon: Wrench },
     { id: "tests", label: "Test Results", icon: TestTube2 },
     { id: "build", label: "Deps & Build", icon: Package },
@@ -320,9 +446,9 @@ export default function App() {
           {/* Summary metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             {[
-              { label: "Source & QML Files", value: "56 registered" },
+              { label: "Source & QML Files", value: "67 registered" },
               { label: "Static Checks", value: "16 / 16 passed" },
-              { label: "C++20 Unit Tests", value: "54 / 54 passed" },
+              { label: "C++20 Unit Tests", value: "133 / 133 passed" },
               { label: "Qt 6 Native Build", value: "Not run (no Qt 6)" },
             ].map((stat) => (
               <div
@@ -362,6 +488,192 @@ export default function App() {
 
         {/* Content */}
         <main className="space-y-6">
+          {active === "snapshot" && (
+            <div className="space-y-5">
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-xs sm:text-sm text-sky-200 leading-relaxed">
+                Concept renders generated directly from <code className="text-sky-100">Theme.qml</code> semantic &amp; spatial glass tokens and the layout of{" "}
+                <code className="text-sky-100">StartDrawer.qml</code>, <code className="text-sky-100">ProgramIconTile.qml</code>,{" "}
+                <code className="text-sky-100">WidgetCard.qml</code>, <code className="text-sky-100">CalendarWidget.qml</code>,{" "}
+                <code className="text-sky-100">WeatherWidget.qml</code>, <code className="text-sky-100">SettingsWindow.qml</code>,{" "}
+                <code className="text-sky-100">ControlCenter.qml</code>, and <code className="text-sky-100">BottomPanel.qml</code>{" "}
+                (not live screenshots captured on the Duet — exact spacing, colors, and controls follow the QML source).
+              </div>
+
+              <div className="grid lg:grid-cols-2 gap-5 items-start">
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Latest — Flat Programs / App Library (Light Mode)
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                  </div>
+                  <img
+                    src={programsFlatLightSnapshot}
+                    alt="Krane Next refined flat Programs / App Library preview in Light Mode with flat original app icons directly on the open panel, subtle 1px bordered Recently used cards, minimal segmented switcher, pill search, and calm light dock"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Calm single translucent panel (<code className="text-slate-300">#EDF1F7</code>) with flat original icons (zero pedestals, shadows, bevels, or glows), thin <code className="text-slate-300">1 px</code> bordered Recently used cards, flat <code className="text-slate-300">Library | Favorites | Recent</code> switcher, pill Search, collapsible Favorites + <code className="text-slate-300">+</code> tile, and category rows.
+                  </figcaption>
+                </figure>
+
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Latest — Flat Programs / App Library (Dark Mode)
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                  </div>
+                  <img
+                    src={programsFlatDarkSnapshot}
+                    alt="Krane Next refined flat Programs / App Library preview in Dark Mode with flat original icons directly on the dark slate panel, subtle 1px bordered Recently used cards, minimal footer bar, and dark rounded dock"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Matching flat Dark Mode (<code className="text-slate-300">#141A24</code>) relying strictly on typography, alignment, subtle tonal contrast, and whisper-thin <code className="text-slate-300">1 px</code> dividers—ideal for crisp low-overhead rendering on MT8183.
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div className="pt-2 space-y-4">
+                <div className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
+                  Earlier Concept Previews
+                </div>
+                <div className="grid lg:grid-cols-2 gap-5 items-start">
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Previous — Programs (Light, Spatial Glass Draft)
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">Superseded</span>
+                    </div>
+                    <img
+                      src={programsLightSnapshot}
+                      alt="Earlier Krane Next Programs Light Mode draft with floating translucent glass pedestals"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Earlier spatial glass exploration prior to removing icon pedestals, drop shadows, bevels, and tinted card stages.
+                    </figcaption>
+                  </figure>
+
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Previous — Programs (Dark, Spatial Glass Draft)
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">Superseded</span>
+                    </div>
+                    <img
+                      src={programsDarkSnapshot}
+                      alt="Earlier Krane Next Programs Dark Mode draft with floating translucent glass pedestals"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Earlier spatial glass exploration prior to simplifying down to the flat, serene design above.
+                    </figcaption>
+                  </figure>
+                </div>
+                <div className="grid lg:grid-cols-2 gap-5 items-start">
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Unified Dark Mode &amp; Krane Settings
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">colorMode: "dark"</span>
+                    </div>
+                    <img
+                      src={unifiedDarkSnapshot}
+                      alt="Krane Next updated Dark Mode preview showing the uniform 2-column widget grid (Clock, Weather, Calendar, System Monitor, Media), Krane Settings Appearance page with Color Theme toggle, and floating rounded bottom dock"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Calm slate gradient (<code className="text-slate-300">#0F1724</code> → <code className="text-slate-300">#0C131E</code>), uniform <code className="text-slate-300">284×152</code> <code className="text-slate-300">WidgetCard</code> grid with 1 px top specular highlight &amp; soft offset shadows, new Calendar widget, Settings <code className="text-slate-300">Dark | Light</code> toggle, shared <code className="text-slate-300">StyledSlider</code>s, and floating dock.
+                    </figcaption>
+                  </figure>
+
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Unified Light Mode &amp; Control Center
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">colorMode: "light"</span>
+                    </div>
+                    <img
+                      src={unifiedLightSnapshot}
+                      alt="Krane Next updated Light Mode preview showing the daylight mist desktop, unified white translucent widget grid, Light Control Center popover with quick toggles and sliders, and light floating dock"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Daylight mist gradient (<code className="text-slate-300">#E8EEF7</code> → <code className="text-slate-300">#CFD9EA</code>), matching translucent white widgets (<code className="text-slate-300">#E8FFFFFF</code>) with violet weather icon (<code className="text-slate-300">#6D4EC6</code>), unified Control Center tiles &amp; sliders, and light floating dock.
+                    </figcaption>
+                  </figure>
+                </div>
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Previous — Dynamic Weather Widget, Krane Settings &amp; Floating Dock
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Qt 6 / Open-Meteo</span>
+                  </div>
+                  <img
+                    src={weatherSettingsSnapshot}
+                    alt="Krane Next concept preview featuring the Dynamic Weather Widget with custom lavender line-art icon, Krane Settings Weather page, and floating rounded bottom dock"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Shows the resizable Weather widget using the single-stroke lavender icon style (<code className="text-slate-300">#B79CED</code>), the Krane Settings sidebar (<code className="text-slate-300">Appearance</code>, <code className="text-slate-300">Bottom Panel</code>, <code className="text-slate-300">Animations</code>, <code className="text-slate-300">Weather</code>, <code className="text-slate-300">Display &amp; Tablet</code>) with Open-Meteo city search, and the floating rounded dock with active indicator bar.
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div className="grid lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Landscape Mode (1920×1200) — Start Drawer Open
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Qt 6 / Openbox</span>
+                  </div>
+                  <img
+                    src={landscapeSnapshot}
+                    alt="Krane Next v0.2.0 landscape concept preview with Clock, System Monitor, Media widgets, Start Drawer, and bottom taskbar"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Dark slate translucent surfaces (<code className="text-slate-300">#141921</code> panel, <code className="text-slate-300">#2196F3</code> primary, <code className="text-slate-300">#00BCD4</code> accent) with the 4-dot Remix Start emblem, pinned apps, active window indicator bar, workspace pills, OSK toggle, status cluster, and notification badge.
+                  </figcaption>
+                </figure>
+
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Portrait Mode (1200×1920) — Control Center
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Touch Mode</span>
+                  </div>
+                  <img
+                    src={portraitSnapshot}
+                    alt="Krane Next v0.2.0 portrait tablet concept preview with Control Center quick toggles, volume/mic/brightness sliders, and touch-friendly taskbar"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Native Duet portrait orientation showing quick toggles (Wi-Fi, Bluetooth, Rotate, Keyboard, DND, Widgets), PipeWire/WirePlumber volume &amp; mic sliders, MT8183 brightness slider, MPRIS media strip, and lock/settings header controls.
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          )}
+
           {active === "fixes" && (
             <div className="space-y-5">
               {FIX_GROUPS.map((group) => (

@@ -5,7 +5,22 @@
     "firefox.desktop",
     "lxqt-config.desktop"
   ],
-  "panelHeight": 52,
+  "colorMode": "dark",
+  "fontFamily": "Noto Sans",
+  "fontSize": 15,
+  "fontScale": 1.0,
+  "iconTheme": "",
+  "panelVisibility": "always",
+  "panelHeight": 64,
+  "panelWidthPercent": 100,
+  "panelFloating": false,
+  "panelHorizontalMargin": 16,
+  "panelBottomMargin": 10,
+  "panelCornerRadius": 20,
+  "panelShowRunningApps": true,
+  "panelShowPinnedApps": true,
+  "panelIconAlignment": "left",
+  "panelShowActiveIndicator": true,
   "showWindowLabels": true,
   "use24HourClock": true,
   "doNotDisturb": false,
@@ -17,24 +32,46 @@
   "showWidgets": true,
   "touchMode": true,
   "animationsEnabled": true,
+  "animationIntensity": "balanced",
+  "animationSpeed": 1.0,
+  "reduceMotion": false,
   "autoRotate": false,
   "rotation": "normal",
   "keyboardCommand": "",
+  "weatherCity": "",
+  "weatherCountry": "",
+  "weatherLatitude": 0.0,
+  "weatherLongitude": 0.0,
+  "weatherUnit": "C",
+  "weatherRefreshMinutes": 30,
+  "weatherShowHighLow": true,
   "widgets": {
     "clock": {
       "enabled": true,
-      "x": 0.035,
-      "y": 0.055
+      "x": 0.016,
+      "y": 0.024
+    },
+    "weather": {
+      "enabled": true,
+      "x": 0.172,
+      "y": 0.024,
+      "w": 284,
+      "h": 152
+    },
+    "calendar": {
+      "enabled": true,
+      "x": 0.016,
+      "y": 0.172
     },
     "sysmon": {
       "enabled": true,
-      "x": 0.035,
-      "y": 0.25
+      "x": 0.172,
+      "y": 0.172
     },
     "media": {
       "enabled": true,
-      "x": 0.035,
-      "y": 0.44
+      "x": 0.016,
+      "y": 0.320
     }
   }
 }

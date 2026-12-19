@@ -40,7 +40,8 @@ QPixmap IconProvider::requestPixmap(const QString &id, QSize *size, const QSize 
         requestedSize.height() > 0 ? requestedSize.height() : 48
     );
 
-    const QString decoded = QUrl::fromPercentEncoding(id.toUtf8());
+    const QString cleanId = id.section(QLatin1Char('?'), 0, 0);
+    const QString decoded = QUrl::fromPercentEncoding(cleanId.toUtf8());
 
     // Runtime-registered pixmap (e.g. "sni:<id>")
     if (decoded.startsWith(QStringLiteral("sni:"))) {

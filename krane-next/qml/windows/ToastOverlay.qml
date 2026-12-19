@@ -41,6 +41,14 @@ Window {
                     }
                 }
 
+                Behavior on x {
+                    NumberAnimation {
+                        duration: Theme.animFast
+                        easing.type: Theme.easeSpring
+                        easing.overshoot: Theme.springOvershoot * 0.5
+                    }
+                }
+
                 // Touch swipe-right gesture dismisses individual toast
                 DragHandler {
                     target: toastCard
@@ -59,8 +67,8 @@ Window {
                 Column {
                     id: inner
                     anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 4
+                    anchors.margins: 12
+                    spacing: 5
 
                     Row {
                         width: parent.width
@@ -68,16 +76,16 @@ Window {
 
                         AppIcon {
                             iconName: toastCard.modelData.appIcon || "preferences-desktop-notification-bell"
-                            size: 16
+                            size: Theme.iconSm
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            width: parent.width - 48
+                            width: parent.width - 52
                             text: toastCard.modelData.appName || "System"
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fontXs
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
@@ -132,7 +140,7 @@ Window {
                                 required property var modelData
                                 text: modelData.label || ""
                                 active: true
-                                implicitHeight: 28
+                                implicitHeight: 34
                                 onClicked: notificationService.invokeAction(toastCard.modelData.id, modelData.key)
                             }
                         }

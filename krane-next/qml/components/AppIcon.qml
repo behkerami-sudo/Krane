@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import KraneNext
 
 Image {
     id: root
@@ -7,6 +8,7 @@ Image {
     property int size: 24
 
     readonly property real dpr: Math.max(1.0, Screen.devicePixelRatio)
+    readonly property int themeRev: configService ? configService.iconThemeRevision : 0
 
     width: size
     height: size
@@ -18,11 +20,11 @@ Image {
     cache: true
     source: {
         if (!iconName || iconName.length === 0) {
-            return "image://icon/application-x-executable"
+            return "image://icon/application-x-executable?rev=" + themeRev
         }
         if (iconName.startsWith("file://") || iconName.startsWith("image://")) {
             return iconName
         }
-        return "image://icon/" + encodeURIComponent(iconName)
+        return "image://icon/" + encodeURIComponent(iconName) + "?rev=" + themeRev
     }
 }

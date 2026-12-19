@@ -139,6 +139,112 @@ void testCpuUsage()
     expectNear(computeCpuUsage(100, 80, 200, 50), 1.0, 1e-9, "idle underflow clamped safely");
 }
 
+void testPanelAndMotionHelpers()
+{
+    using namespace krane::utils;
+
+    // Validators
+    expect(isValidPanelVisibility("always"), "panel visibility always valid");
+    expect(isValidPanelVisibility("auto"), "panel visibility auto valid");
+    expect(isValidPanelVisibility("intelligent"), "panel visibility intelligent valid");
+    expect(isValidPanelVisibility("never"), "panel visibility never valid");
+    expect(!isValidPanelVisibility("floating"), "panel visibility invalid rejected");
+
+    expect(isValidPanelAlignment("left"), "panel alignment left valid");
+    expect(isValidPanelAlignment("center"), "panel alignment center valid");
+    expect(!isValidPanelAlignment("right"), "panel alignment invalid rejected");
+
+    expect(isValidAnimationIntensity("subtle"), "intensity subtle valid");
+    expect(isValidAnimationIntensity("balanced"), "intensity balanced valid");
+    expect(isValidAnimationIntensity("expressive"), "intensity expressive valid");
+    expect(!isValidAnimationIntensity("extreme"), "intensity invalid rejected");
+
+    expect(isValidColorMode("dark"), "colorMode dark valid");
+    expect(isValidColorMode("light"), "colorMode light valid");
+    expect(!isValidColorMode("sepia"), "colorMode invalid rejected");
+
+    // Clamping bounds
+    expect(clampFontSize(6) == 10, "fontSize min clamp 10");
+    expect(clampFontSize(14) == 14, "fontSize passthrough 14");
+    expect(clampFontSize(30) == 20, "fontSize max clamp 20");
+    expectNear(clampFontScale(0.5), 0.8, 1e-9, "fontScale min clamp 0.8");
+    expectNear(clampFontScale(2.0), 1.5, 1e-9, "fontScale max clamp 1.5");
+    expect(clampPanelHeight(20) == 36, "panelHeight min clamp 36");
+    expect(clampPanelHeight(99) == 84, "panelHeight max clamp 84");
+    expect(clampPanelWidthPercent(10) == 40, "panelWidthPercent min clamp 40");
+    expect(clampPanelWidthPercent(120) == 100, "panelWidthPercent max clamp 100");
+    expect(clampPanelMargin(-5) == 0, "panelMargin min clamp 0");
+    expect(clampPanelMargin(64) == 48, "panelMargin max clamp 48");
+    expect(clampCornerRadius(-1) == 0, "cornerRadius min clamp 0");
+    expect(clampCornerRadius(50) == 32, "cornerRadius max clamp 32");
+    expectNear(clampAnimationSpeed(0.1), 0.5, 1e-9, "animSpeed min clamp 0.5");
+    expectNear(clampAnimationSpeed(5.0), 2.0, 1e-9, "animSpeed max clamp 2.0");
+
+    // Effective animation duration
+    expect(computeEffectiveAnimDuration(180, false, false, "balanced", 1.0) == 0, "disabled -> 0ms");
+    expect(computeEffectiveAnimDuration(180, true, true, "expressive", 1.0) == 0, "reduceMotion -> 0ms");
+    expect(computeEffectiveAnimDuration(0, true, false, "balanced", 1.0) == 0, "zero base -> 0ms");
+    expect(computeEffectiveAnimDuration(180, true, false, "balanced", 1.0) == 180, "balanced 1.0x -> 180ms");
+    expect(computeEffectiveAnimDuration(180, true, false, "subtle", 1.0) == 135, "subtle 1.0x -> 135ms");
+    expect(computeEffectiveAnimDuration(180, true, false, "expressive", 1.0) == 225, "expressive 1.0x -> 225ms");
+    expect(computeEffectiveAnimDuration(200, true, false, "balanced", 2.0) == 100, "balanced 2.0x -> 100ms");
+    expect(computeEffectiveAnimDuration(200, true, false, "expressive", 0.5) == 320, "max clamped to 320ms");
+    expect(computeEffectiveAnimDuration(90, true, false, "subtle", 2.0) == 60, "min clamped to 60ms");
+
+    // Bottom panel visibility modes
+    expect(shouldShowPanel("always", 0, false, false), "always shows with 0 windows");
+    expect(!shouldShowPanel("never", 3, true, true), "never hides even with windows/edge/popup");
+    expect(!shouldShowPanel("auto", 2, false, false), "auto hides when idle");
+    expect(shouldShowPanel("auto", 0, true, false), "auto shows on edge reveal");
+    expect(shouldShowPanel("auto", 0, false, true), "auto shows when popup open");
+    expect(!shouldShowPanel("intelligent", 0, false, false), "intelligent hides with 0 open app windows");
+    expect(shouldShowPanel("intelligent", 1, false, false), "intelligent shows with 1 open app window");
+    expect(shouldShowPanel("intelligent", 0, true, false), "intelligent reveals on edge swipe");
+    expect(shouldShowPanel("intelligent", 0, false, true), "intelligent shows when popup open");
+}
+
+void testWeatherHelpers()
+{
+    using namespace krane::utils;
+
+    expect(isValidWeatherUnit("C"), "unit C valid");
+    expect(isValidWeatherUnit("F"), "unit F valid");
+    expect(!isValidWeatherUnit("K"), "unit K invalid");
+
+    expect(isValidLatitude(0.0), "lat 0 valid");
+    expect(isValidLatitude(45.5017), "lat Montreal valid");
+    expect(isValidLatitude(-90.0), "lat -90 valid");
+    expect(!isValidLatitude(91.0), "lat 91 invalid");
+    expect(isValidLongitude(-73.5673), "lon Montreal valid");
+    expect(!isValidLongitude(-181.0), "lon -181 invalid");
+
+    expect(clampWeatherRefreshMinutes(1) == 10, "refresh min clamp 10");
+    expect(clampWeatherRefreshMinutes(30) == 30, "refresh passthrough 30");
+    expect(clampWeatherRefreshMinutes(300) == 180, "refresh max clamp 180");
+
+    expectNear(celsiusToDisplayTemp(20.0, "C"), 20.0, 1e-9, "20C stays 20");
+    expectNear(celsiusToDisplayTemp(0.0, "F"), 32.0, 1e-9, "0C -> 32F");
+    expectNear(celsiusToDisplayTemp(100.0, "F"), 212.0, 1e-9, "100C -> 212F");
+
+    expect(wmoWeatherCategory(0) == "clear", "WMO 0 -> clear");
+    expect(wmoWeatherCategory(1) == "partly-cloudy", "WMO 1 -> partly-cloudy");
+    expect(wmoWeatherCategory(2) == "partly-cloudy", "WMO 2 -> partly-cloudy");
+    expect(wmoWeatherCategory(3) == "cloudy", "WMO 3 -> cloudy");
+    expect(wmoWeatherCategory(45) == "fog", "WMO 45 -> fog");
+    expect(wmoWeatherCategory(48) == "fog", "WMO 48 -> fog");
+    expect(wmoWeatherCategory(51) == "rain", "WMO 51 -> rain");
+    expect(wmoWeatherCategory(63) == "rain", "WMO 63 -> rain");
+    expect(wmoWeatherCategory(81) == "rain", "WMO 81 -> rain");
+    expect(wmoWeatherCategory(73) == "snow", "WMO 73 -> snow");
+    expect(wmoWeatherCategory(85) == "snow", "WMO 85 -> snow");
+    expect(wmoWeatherCategory(95) == "thunderstorm", "WMO 95 -> thunderstorm");
+    expect(wmoWeatherCategory(99) == "thunderstorm", "WMO 99 -> thunderstorm");
+    expect(wmoWeatherCategory(999) == "cloudy", "WMO unknown -> cloudy");
+
+    expect(wmoWeatherLabel(0) == "Clear Sky", "WMO 0 label");
+    expect(wmoWeatherLabel(95) == "Thunderstorm", "WMO 95 label");
+}
+
 } // namespace
 
 int main()
@@ -149,6 +255,8 @@ int main()
     testValidators();
     testTouchMatrices();
     testCpuUsage();
+    testPanelAndMotionHelpers();
+    testWeatherHelpers();
 
     std::cout << "core_logic_test: " << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return (g_failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

@@ -8,8 +8,8 @@ GlassCard {
     signal itemTriggered(string actionId)
 
     visible: open
-    width: 236
-    implicitHeight: col.implicitHeight + 12
+    width: 268
+    implicitHeight: col.implicitHeight + 14
     z: 999
 
     Column {
@@ -24,7 +24,7 @@ GlassCard {
                 required property var modelData
                 readonly property bool isEnabled: modelData.enabled !== false
                 width: col.width
-                height: modelData.separator ? 9 : (Theme.touchMode ? 40 : 34)
+                height: modelData.separator ? 11 : Theme.rowHeight
                 color: "transparent"
 
                 Rectangle {
@@ -53,7 +53,7 @@ GlassCard {
                         AppIcon {
                             visible: !!modelData.icon
                             iconName: modelData.icon || ""
-                            size: 16
+                            size: Theme.iconSm
                             opacity: isEnabled ? 1.0 : 0.45
                             anchors.verticalCenter: parent.verticalCenter
                         }

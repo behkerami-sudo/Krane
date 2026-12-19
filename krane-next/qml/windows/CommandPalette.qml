@@ -4,9 +4,11 @@ import KraneNext
 
 Window {
     id: palette
-    width: 540
-    height: Math.min(440, 74 + Math.max(1, resultsList.count) * 52)
-    visible: shellState.paletteOpen
+    width: 600
+    height: Math.min(500, 86 + Math.max(1, resultsList.count) * 58)
+    property bool isOpen: shellState.paletteOpen
+    property bool closing: false
+    visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Command Palette"
@@ -27,6 +29,14 @@ Window {
 
         if (act.startsWith("app:")) {
             appIndex.launchApp(act.slice(4))
+        } else if (act === "open-settings") {
+            shellState.openSettings("appearance")
+        } else if (act === "open-settings:panel") {
+            shellState.openSettings("panel")
+        } else if (act === "open-settings:animations") {
+            shellState.openSettings("animations")
+        } else if (act === "open-settings:weather") {
+            shellState.openSettings("weather")
         } else if (act === "toggle-control") {
             shellState.togglePopup("control")
         } else if (act === "toggle-notifications") {
@@ -71,18 +81,55 @@ Window {
         }
     }
 
-    onVisibleChanged: {
-        if (visible) {
+    onIsOpenChanged: {
+        if (isOpen) {
+            closeTimer.stop()
+            closing = false
+            visible = true
             windowManager.configureOverlayWindow(palette, true, true, "popup")
             query = ""
             refreshResults()
             requestActivate()
             input.forceActiveFocus()
+            palCard.opacity = 1.0
+            palCard.scale = 1.0
+        } else if (visible) {
+            if (!Theme.motionActive) {
+                visible = false
+                return
+            }
+            closing = true
+            palCard.opacity = 0.0
+            palCard.scale = Theme.popupStartScale
+            closeTimer.interval = Theme.animFast + 10
+            closeTimer.restart()
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        repeat: false
+        onTriggered: {
+            palette.closing = false
+            palette.visible = false
         }
     }
 
     GlassCard {
+        id: palCard
         anchors.fill: parent
+        opacity: 0.0
+        scale: Theme.popupStartScale
+        transformOrigin: Item.Top
+
+        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: palette.closing ? Theme.animFast : Theme.animNormal
+                easing.type: palette.closing ? Theme.easeIn : Theme.easeSpring
+                easing.overshoot: Theme.springOvershoot * 0.55
+            }
+        }
 
         Column {
             anchors.fill: parent
@@ -91,9 +138,9 @@ Window {
 
             Rectangle {
                 width: parent.width
-                height: 46
+                height: Theme.rowHeight + 4
                 radius: Theme.radiusMd
-                color: "#22FFFFFF"
+                color: Theme.bgCardStrong
                 border.width: 1.5
                 border.color: Theme.primary
 
@@ -154,7 +201,7 @@ Window {
                         text: "ESC"
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.max(11, Theme.fontXs - 1)
                         font.weight: Font.Bold
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -173,7 +220,7 @@ Window {
                     required property var modelData
                     required property int index
                     width: resultsList.width
-                    height: 50
+                    height: 56
                     radius: Theme.radiusSm
                     color: index === palette.selectedIndex
                         ? Theme.primarySoft
@@ -183,14 +230,14 @@ Window {
 
                     Row {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 12
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 14
 
                         AppIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             iconName: modelData.icon || "application-x-executable"
-                            size: 24
+                            size: Theme.iconLg
                         }
 
                         Column {
@@ -223,7 +270,7 @@ Window {
                             text: (modelData.kind || "app").toUpperCase()
                             color: modelData.kind === "math" ? Theme.accent : Theme.textMuted
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Math.max(11, Theme.fontXs - 1)
                             font.weight: Font.Bold
                         }
                     }

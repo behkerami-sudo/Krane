@@ -6,9 +6,11 @@ import KraneNext
 Window {
     id: cc
     property int maxAllowedHeight: 680
-    width: 368
-    height: Math.min(maxAllowedHeight, contentCol.implicitHeight + 28)
-    visible: shellState.controlCenterOpen
+    width: 420
+    height: Math.min(maxAllowedHeight, contentCol.implicitHeight + Theme.spaceLg * 2)
+    property bool isOpen: shellState.controlCenterOpen
+    property bool closing: false
+    visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Control Center"
@@ -20,13 +22,16 @@ Window {
     property bool showWifiPass: false
 
     onActiveChanged: {
-        if (!active && visible) {
+        if (!active && visible && !closing) {
             shellState.closeAllPopups()
         }
     }
 
-    onVisibleChanged: {
-        if (visible) {
+    onIsOpenChanged: {
+        if (isOpen) {
+            closeTimer.stop()
+            closing = false
+            visible = true
             windowManager.configureOverlayWindow(cc, true, true, "popup")
             viewMode = "main"
             selectedSsid = ""
@@ -40,16 +45,52 @@ Window {
             displayService.refresh()
             keyboardService.detectBackend()
             requestActivate()
+            ccCard.opacity = 1.0
+            ccCard.scale = 1.0
+        } else if (visible) {
+            if (!Theme.motionActive) {
+                visible = false
+                return
+            }
+            closing = true
+            ccCard.opacity = 0.0
+            ccCard.scale = Theme.popupStartScale
+            closeTimer.interval = Theme.animFast + 10
+            closeTimer.restart()
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        repeat: false
+        onTriggered: {
+            cc.closing = false
+            cc.visible = false
         }
     }
 
     GlassCard {
+        id: ccCard
         anchors.fill: parent
         clip: true
+        opacity: 0.0
+        scale: Theme.popupStartScale
+        transformOrigin: Item.BottomRight
+
+        Behavior on opacity {
+            NumberAnimation { duration: cc.closing ? Theme.animFast : Theme.animNormal; easing.type: Theme.easeOut }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: cc.closing ? Theme.animFast : Theme.animNormal
+                easing.type: cc.closing ? Theme.easeIn : Theme.easeSpring
+                easing.overshoot: Theme.springOvershoot * 0.55
+            }
+        }
 
         Flickable {
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Theme.spaceLg
             contentHeight: contentCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -59,20 +100,21 @@ Window {
             Column {
                 id: contentCol
                 width: parent.width
-                spacing: 12
+                spacing: Theme.spaceMd
 
                 // MAIN VIEW
                 Column {
                     visible: cc.viewMode === "main"
                     width: parent.width
-                    spacing: 12
+                    spacing: Theme.spaceMd
 
                     // Header
                     Row {
                         width: parent.width
+                        spacing: 6
 
                         Column {
-                            width: parent.width - 88
+                            width: parent.width - 108
                             anchors.verticalCenter: parent.verticalCenter
 
                             Text {
@@ -88,7 +130,7 @@ Window {
                                 text: powerService.batteryPercent + "% • " + powerService.timeText
                                 color: Theme.textMuted
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontXs
                             }
                         }
 
@@ -104,10 +146,7 @@ Window {
                         ActionButton {
                             iconName: "preferences-system"
                             horizontalPadding: 8
-                            onClicked: {
-                                appIndex.launchCommand("lxqt-config")
-                                shellState.closeAllPopups()
-                            }
+                            onClicked: shellState.openSettings("appearance")
                         }
                     }
 
@@ -115,11 +154,11 @@ Window {
                     Grid {
                         width: parent.width
                         columns: 2
-                        rowSpacing: 8
-                        columnSpacing: 8
+                        rowSpacing: Theme.spaceSm
+                        columnSpacing: Theme.spaceSm
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Wi-Fi"
                             subtitle: networkService.available
                                 ? (networkService.wifiEnabled
@@ -139,7 +178,7 @@ Window {
                         }
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Bluetooth"
                             subtitle: bluetoothService.available
                                 ? (bluetoothService.powered
@@ -159,7 +198,7 @@ Window {
                         }
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Rotate"
                             subtitle: displayService.available
                                 ? (displayService.autoRotate ? "Auto • " + displayService.rotation : displayService.rotation)
@@ -176,7 +215,7 @@ Window {
                         }
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Keyboard"
                             subtitle: keyboardService.available ? keyboardService.backendName : "Install onboard"
                             iconName: "input-keyboard"
@@ -186,7 +225,7 @@ Window {
                         }
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Do Not Disturb"
                             subtitle: configService.doNotDisturb ? "Popups muted" : "All alerts"
                             iconName: configService.doNotDisturb ? "notifications-disabled" : "preferences-desktop-notification-bell"
@@ -195,7 +234,7 @@ Window {
                         }
 
                         ToggleTile {
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - Theme.spaceSm) / 2
                             title: "Widgets"
                             subtitle: configService.showWidgets ? "Visible" : "Hidden"
                             iconName: "preferences-desktop"
@@ -207,17 +246,17 @@ Window {
                     // Sliders Card
                     Rectangle {
                         width: parent.width
-                        implicitHeight: slidersCol.implicitHeight + 18
-                        radius: Theme.radiusMd
-                        color: "#16FFFFFF"
+                        implicitHeight: slidersCol.implicitHeight + Theme.spaceMd * 2
+                        radius: Theme.radiusLg
+                        color: Theme.bgCard
                         border.width: 1
                         border.color: Theme.borderSubtle
 
                         Column {
                             id: slidersCol
                             anchors.fill: parent
-                            anchors.margins: 9
-                            spacing: 4
+                            anchors.margins: Theme.spaceMd
+                            spacing: 6
 
                             StyledSlider {
                                 width: parent.width
@@ -257,7 +296,7 @@ Window {
                                 text: audioService.lastError
                                 color: Theme.danger
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontXs
                                 wrapMode: Text.Wrap
                             }
 
@@ -267,7 +306,7 @@ Window {
                                 text: brightnessService.lastError
                                 color: Theme.danger
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontXs
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -277,22 +316,22 @@ Window {
                     Rectangle {
                         visible: mprisService.hasPlayer
                         width: parent.width
-                        height: 68
-                        radius: Theme.radiusMd
-                        color: "#16FFFFFF"
+                        height: 78
+                        radius: Theme.radiusLg
+                        color: Theme.bgCard
                         border.width: 1
                         border.color: Theme.borderSubtle
 
                         Row {
                             anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 10
+                            anchors.margins: 12
+                            spacing: 12
 
                             Rectangle {
-                                width: 46
-                                height: 46
+                                width: 54
+                                height: 54
                                 radius: Theme.radiusSm
-                                color: "#26FFFFFF"
+                                color: Theme.bgControl
                                 clip: true
 
                                 Image {
@@ -306,13 +345,13 @@ Window {
                                     visible: mprisService.artUrl.length === 0
                                     anchors.centerIn: parent
                                     iconName: "multimedia-player"
-                                    size: 24
+                                    size: Theme.iconLg
                                 }
                             }
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 156
+                                width: Math.max(80, parent.width - 196)
                                 spacing: 2
 
                                 Text {
@@ -337,25 +376,25 @@ Window {
 
                             Row {
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
+                                spacing: 4
 
                                 ActionButton {
                                     glyph: "⏮"
-                                    iconSize: 16
-                                    horizontalPadding: 6
+                                    iconSize: 18
+                                    horizontalPadding: 7
                                     onClicked: mprisService.previous()
                                 }
                                 ActionButton {
                                     glyph: mprisService.playing ? "⏸" : "▶"
-                                    iconSize: 16
-                                    horizontalPadding: 6
+                                    iconSize: 18
+                                    horizontalPadding: 7
                                     active: true
                                     onClicked: mprisService.playPause()
                                 }
                                 ActionButton {
                                     glyph: "⏭"
-                                    iconSize: 16
-                                    horizontalPadding: 6
+                                    iconSize: 18
+                                    horizontalPadding: 7
                                     onClicked: mprisService.next()
                                 }
                             }
@@ -417,16 +456,16 @@ Window {
                         delegate: Rectangle {
                             required property var modelData
                             width: ListView.view.width
-                            height: Theme.touchMode ? 48 : 44
-                            radius: Theme.radiusSm
+                            height: Theme.rowHeight
+                            radius: Theme.radiusMd
                             color: modelData.active
                                 ? Theme.primarySoft
-                                : (wifiRowMouse.containsMouse ? Theme.bgSurfaceHover : "#12FFFFFF")
+                                : (wifiRowMouse.containsMouse ? Theme.bgSurfaceHover : Theme.bgCard)
 
                             Row {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 8
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 10
                                 spacing: 10
 
                                 AppIcon {
@@ -434,12 +473,12 @@ Window {
                                     iconName: modelData.strength >= 60
                                         ? "network-wireless-signal-excellent"
                                         : (modelData.strength >= 30 ? "network-wireless-signal-good" : "network-wireless-signal-weak")
-                                    size: 18
+                                    size: Theme.iconMd
                                 }
 
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - (modelData.active ? 148 : 80)
+                                    width: parent.width - (modelData.active ? 168 : 88)
 
                                     Text {
                                         width: parent.width
@@ -454,7 +493,7 @@ Window {
                                     Text {
                                         text: (modelData.active ? "Connected • " : "") + (modelData.secured ? "Secured" : "Open")
                                         color: modelData.active ? Theme.accent : Theme.textMuted
-                                        font.pixelSize: 10
+                                        font.pixelSize: Theme.fontXs
                                     }
                                 }
 
@@ -462,8 +501,8 @@ Window {
                                     visible: !!modelData.active
                                     text: "Disconnect"
                                     danger: true
-                                    implicitHeight: 28
-                                    horizontalPadding: 8
+                                    implicitHeight: Theme.touchMode ? 36 : 30
+                                    horizontalPadding: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     onClicked: networkService.disconnectWifi()
                                 }
@@ -503,10 +542,10 @@ Window {
                         spacing: 6
 
                         Rectangle {
-                            width: parent.width - 122
-                            height: Theme.touchMode ? 40 : 34
+                            width: parent.width - 134
+                            height: Theme.controlHeight
                             radius: Theme.radiusSm
-                            color: "#22FFFFFF"
+                            color: Theme.bgCardStrong
                             border.width: 1
                             border.color: Theme.primary
 
@@ -608,27 +647,27 @@ Window {
                         delegate: Rectangle {
                             required property var modelData
                             width: ListView.view.width
-                            height: Theme.touchMode ? 48 : 44
-                            radius: Theme.radiusSm
+                            height: Theme.rowHeight
+                            radius: Theme.radiusMd
                             color: modelData.connected
                                 ? Theme.primarySoft
-                                : (btRowMouse.containsMouse ? Theme.bgSurfaceHover : "#12FFFFFF")
+                                : (btRowMouse.containsMouse ? Theme.bgSurfaceHover : Theme.bgCard)
 
                             Row {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
                                 spacing: 10
 
                                 AppIcon {
                                     anchors.verticalCenter: parent.verticalCenter
                                     iconName: modelData.icon || "bluetooth"
-                                    size: 18
+                                    size: Theme.iconMd
                                 }
 
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 116
+                                    width: parent.width - 128
 
                                     Text {
                                         width: parent.width
@@ -642,7 +681,7 @@ Window {
                                     Text {
                                         text: modelData.connected ? "Connected" : (modelData.paired ? "Paired" : "Tap to pair")
                                         color: modelData.connected ? Theme.accent : Theme.textMuted
-                                        font.pixelSize: 10
+                                        font.pixelSize: Theme.fontXs
                                     }
                                 }
 

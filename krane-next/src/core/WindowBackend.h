@@ -14,6 +14,7 @@ class WindowBackend : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
+    Q_PROPERTY(int openAppWindowCount READ openAppWindowCount NOTIFY windowsChanged)
     Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY workspacesChanged)
     Q_PROPERTY(int currentWorkspace READ currentWorkspace NOTIFY currentWorkspaceChanged)
     Q_PROPERTY(int workspaceCount READ workspaceCount NOTIFY workspacesChanged)
@@ -31,6 +32,7 @@ public:
     virtual bool compositorActive() const = 0;
 
     virtual QVariantList windows() const = 0;
+    virtual int openAppWindowCount() const { return windows().size(); }
     virtual QVariantList workspaces() const = 0;
     virtual int currentWorkspace() const = 0;
     virtual int workspaceCount() const = 0;

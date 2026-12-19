@@ -321,4 +321,161 @@ inline double computeCpuUsage(unsigned long long prevTotal, unsigned long long p
     return static_cast<double>(diffTotal - diffIdle) / static_cast<double>(diffTotal);
 }
 
+inline bool isValidPanelVisibility(std::string_view mode)
+{
+    return mode == "always" || mode == "auto" || mode == "intelligent" || mode == "never";
+}
+
+inline bool isValidPanelAlignment(std::string_view align)
+{
+    return align == "left" || align == "center";
+}
+
+inline bool isValidAnimationIntensity(std::string_view intensity)
+{
+    return intensity == "subtle" || intensity == "balanced" || intensity == "expressive";
+}
+
+inline bool isValidColorMode(std::string_view mode)
+{
+    return mode == "dark" || mode == "light";
+}
+
+inline int clampInt(int v, int lo, int hi)
+{
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+inline double clampDouble(double v, double lo, double hi)
+{
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+inline int clampFontSize(int px) { return clampInt(px, 10, 20); }
+inline double clampFontScale(double s) { return clampDouble(s, 0.8, 1.5); }
+inline int clampPanelHeight(int px) { return clampInt(px, 36, 84); }
+inline int clampPanelWidthPercent(int pct) { return clampInt(pct, 40, 100); }
+inline int clampPanelMargin(int px) { return clampInt(px, 0, 48); }
+inline int clampCornerRadius(int px) { return clampInt(px, 0, 32); }
+inline double clampAnimationSpeed(double s) { return clampDouble(s, 0.5, 2.0); }
+
+// Computes lightweight GPU-friendly animation duration in milliseconds.
+// Returns 0 immediately when animations are disabled or Reduce Motion is active.
+inline int computeEffectiveAnimDuration(int baseMs, bool enabled, bool reduceMotion,
+                                        std::string_view intensity, double speed)
+{
+    if (!enabled || reduceMotion || baseMs <= 0) {
+        return 0;
+    }
+    double intensityMult = 1.0; // "balanced"
+    if (intensity == "subtle") {
+        intensityMult = 0.75;
+    } else if (intensity == "expressive") {
+        intensityMult = 1.25;
+    }
+    const double safeSpeed = clampAnimationSpeed(speed);
+    const int scaled = static_cast<int>(std::lround((static_cast<double>(baseMs) * intensityMult) / safeSpeed));
+    return clampInt(scaled, 60, 320);
+}
+
+// Determines bottom panel visibility for all four panel modes:
+//   - "always": always shown
+//   - "auto": hidden until edge reveal or active shell popup
+//   - "intelligent": hidden when no application windows are open; shown when >= 1 open app window
+//   - "never": always hidden
+inline bool shouldShowPanel(std::string_view visibility, int openAppWindowCount,
+                            bool edgeRevealed, bool popupOpen)
+{
+    if (visibility == "never") return false;
+    if (visibility == "auto") return edgeRevealed || popupOpen;
+    if (visibility == "intelligent") return (openAppWindowCount > 0) || edgeRevealed || popupOpen;
+    return true; // "always"
+}
+
+// Weather helpers (Open-Meteo WMO 4677 code mapping & validation)
+inline bool isValidWeatherUnit(std::string_view unit)
+{
+    return unit == "C" || unit == "F";
+}
+
+inline bool isValidLatitude(double lat)
+{
+    return std::isfinite(lat) && lat >= -90.0 && lat <= 90.0;
+}
+
+inline bool isValidLongitude(double lon)
+{
+    return std::isfinite(lon) && lon >= -180.0 && lon <= 180.0;
+}
+
+inline int clampWeatherRefreshMinutes(int minutes)
+{
+    return clampInt(minutes, 10, 180);
+}
+
+inline double celsiusToDisplayTemp(double tempC, std::string_view unit)
+{
+    if (unit == "F") {
+        return tempC * 9.0 / 5.0 + 32.0;
+    }
+    return tempC;
+}
+
+// Maps Open-Meteo WMO weather interpretation codes to Krane's 7 weather icon categories:
+// clear, partly-cloudy, cloudy, rain, thunderstorm, snow, fog.
+inline std::string_view wmoWeatherCategory(int code)
+{
+    if (code == 0) return "clear";
+    if (code == 1 || code == 2) return "partly-cloudy";
+    if (code == 3) return "cloudy";
+    if (code == 45 || code == 48) return "fog";
+    if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
+        return "rain";
+    }
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+        return "snow";
+    }
+    if (code == 95 || code == 96 || code == 99) {
+        return "thunderstorm";
+    }
+    return "cloudy";
+}
+
+inline std::string_view wmoWeatherLabel(int code)
+{
+    switch (code) {
+    case 0: return "Clear Sky";
+    case 1: return "Mainly Clear";
+    case 2: return "Partly Cloudy";
+    case 3: return "Cloudy";
+    case 45: return "Fog";
+    case 48: return "Rime Fog";
+    case 51: return "Light Drizzle";
+    case 53: return "Drizzle";
+    case 55: return "Dense Drizzle";
+    case 56:
+    case 57: return "Freezing Drizzle";
+    case 61: return "Light Rain";
+    case 63: return "Rain";
+    case 65: return "Heavy Rain";
+    case 66:
+    case 67: return "Freezing Rain";
+    case 71: return "Light Snow";
+    case 73: return "Snow";
+    case 75: return "Heavy Snow";
+    case 77: return "Snow Grains";
+    case 80: return "Light Showers";
+    case 81: return "Rain Showers";
+    case 82: return "Heavy Showers";
+    case 85: return "Snow Showers";
+    case 86: return "Heavy Snow Showers";
+    case 95: return "Thunderstorm";
+    case 96:
+    case 99: return "Severe Thunderstorm";
+    default: return "Cloudy";
+    }
+}
+
 } // namespace krane::utils
+
+

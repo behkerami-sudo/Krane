@@ -5,28 +5,67 @@ import KraneNext
 
 Window {
     id: sidebar
-    width: 368
-    visible: shellState.notificationsOpen
+    width: 420
+    property bool isOpen: shellState.notificationsOpen
+    property bool closing: false
+    visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Notification Center"
 
     onActiveChanged: {
-        if (!active && visible) {
+        if (!active && visible && !closing) {
             shellState.closeAllPopups()
         }
     }
 
-    onVisibleChanged: {
-        if (visible) {
+    onIsOpenChanged: {
+        if (isOpen) {
+            closeTimer.stop()
+            closing = false
+            visible = true
             windowManager.configureOverlayWindow(sidebar, true, true, "sidebar")
             requestActivate()
+            sidebarBody.opacity = 1.0
+            sidebarSlide.x = 0
+        } else if (visible) {
+            if (!Theme.motionActive) {
+                visible = false
+                return
+            }
+            closing = true
+            sidebarBody.opacity = 0.0
+            sidebarSlide.x = 48
+            closeTimer.interval = Theme.animFast + 10
+            closeTimer.restart()
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        repeat: false
+        onTriggered: {
+            sidebar.closing = false
+            sidebar.visible = false
         }
     }
 
     Rectangle {
+        id: sidebarBody
         anchors.fill: parent
         color: windowManager.compositorActive ? Theme.bgPanel : Theme.bgPanelOpaque
+        opacity: 0.0
+
+        transform: Translate {
+            id: sidebarSlide
+            x: 48
+            Behavior on x {
+                NumberAnimation { duration: sidebar.closing ? Theme.animFast : Theme.animSlow; easing.type: Theme.easeOut }
+            }
+        }
+        Behavior on opacity {
+            NumberAnimation { duration: sidebar.closing ? Theme.animFast : Theme.animNormal; easing.type: Theme.easeOut }
+        }
 
         // Swipe right to dismiss Notification Center
         DragHandler {
@@ -50,8 +89,8 @@ Window {
 
         Column {
             anchors.fill: parent
-            anchors.margins: 16
-            spacing: 12
+            anchors.margins: Theme.spaceLg
+            spacing: Theme.spaceMd
 
             Row {
                 width: parent.width
@@ -93,18 +132,18 @@ Window {
                 width: parent.width
                 implicitHeight: warnText.implicitHeight + 14
                 radius: Theme.radiusSm
-                color: "#26EF5350"
+                color: Theme.dangerSoft
                 border.width: 1
                 border.color: Theme.danger
 
                 Text {
                     id: warnText
                     anchors.fill: parent
-                    anchors.margins: 7
+                    anchors.margins: 8
                     text: notificationService.lastError
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontXs
                     wrapMode: Text.Wrap
                 }
             }
@@ -112,50 +151,38 @@ Window {
             // Do Not Disturb banner toggle
             Rectangle {
                 width: parent.width
-                height: Theme.touchMode ? 48 : 44
+                height: Theme.touchMode ? 54 : 46
                 radius: Theme.radiusMd
-                color: configService.doNotDisturb ? Theme.primarySoft : "#16FFFFFF"
+                color: configService.doNotDisturb ? Theme.primarySoft : Theme.bgCard
                 border.width: 1
                 border.color: configService.doNotDisturb ? Theme.primary : Theme.borderSubtle
 
                 Row {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 10
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
 
                     AppIcon {
                         anchors.verticalCenter: parent.verticalCenter
                         iconName: configService.doNotDisturb ? "notifications-disabled" : "preferences-desktop-notification-bell"
-                        size: 18
+                        size: Theme.iconMd
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 80
+                        width: parent.width - 108
                         text: configService.doNotDisturb ? "Do Not Disturb is on" : "Do Not Disturb"
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSm
+                        font.pixelSize: Theme.fontMd
                         font.weight: Font.Medium
                     }
 
-                    Rectangle {
+                    SettingSwitch {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 34
-                        height: 18
-                        radius: 9
-                        color: configService.doNotDisturb ? Theme.primary : "#44FFFFFF"
-
-                        Rectangle {
-                            width: 14
-                            height: 14
-                            radius: 7
-                            y: 2
-                            x: configService.doNotDisturb ? 18 : 2
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: Theme.animFast } }
-                        }
+                        checked: configService.doNotDisturb
+                        onToggled: (v) => configService.doNotDisturb = v
                     }
                 }
 
@@ -208,16 +235,16 @@ Window {
                     id: notifCard
                     required property var modelData
                     width: ListView.view.width
-                    implicitHeight: cardCol.implicitHeight + 20
-                    radius: Theme.radiusMd
-                    color: "#1B222E"
+                    implicitHeight: cardCol.implicitHeight + 24
+                    radius: Theme.radiusLg
+                    color: Theme.bgCard
                     border.width: 1
                     border.color: (modelData.urgency || 1) >= 2 ? Theme.danger : Theme.borderSubtle
 
                     Column {
                         id: cardCol
                         anchors.fill: parent
-                        anchors.margins: 10
+                        anchors.margins: 12
                         spacing: 6
 
                         Row {
@@ -226,16 +253,16 @@ Window {
 
                             AppIcon {
                                 iconName: modelData.appIcon || "preferences-desktop-notification-bell"
-                                size: 16
+                                size: Theme.iconSm
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
                             Text {
-                                width: parent.width - 96
+                                width: parent.width - 104
                                 text: modelData.appName || "System"
                                 color: Theme.textSecondary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fontXs
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                                 anchors.verticalCenter: parent.verticalCenter
@@ -244,7 +271,8 @@ Window {
                             Text {
                                 text: modelData.timestamp || ""
                                 color: Theme.textMuted
-                                font.pixelSize: 10
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Math.max(11, Theme.fontXs - 1)
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
@@ -295,7 +323,7 @@ Window {
                                     required property var modelData
                                     text: modelData.label || ""
                                     active: true
-                                    implicitHeight: 30
+                                    implicitHeight: 34
                                     onClicked: notificationService.invokeAction(notifCard.modelData.id, modelData.key)
                                 }
                             }
