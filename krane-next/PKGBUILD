@@ -1,0 +1,51 @@
+# Maintainer: Krane Next Contributors
+pkgname=krane-next
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Remix OS-inspired Qt 6/QML desktop shell for Arch Linux ARM (LXQt + Openbox)"
+arch=('aarch64' 'armv7h' 'x86_64')
+url="https://local/krane-next"
+license=('MIT')
+depends=(
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-svg'
+    'libxcb'
+    'xcb-util-wm'
+    'libx11'
+    'pipewire'
+    'wireplumber'
+    'networkmanager'
+    'bluez'
+    'upower'
+    'noto-fonts'
+    'hicolor-icon-theme'
+)
+makedepends=(
+    'cmake'
+    'ninja'
+    'pkgconf'
+)
+optdepends=(
+    'openbox: X11 stacking window manager'
+    'lxqt-session: LXQt 2 session integration'
+    'pcmanfm-qt: file manager launched from desktop/menu'
+    'picom: optional X11 compositor for transparency and shadows'
+    'libdbusmenu-lxqt: rich DBusMenu context menus for tray icons'
+    'papirus-icon-theme: crisp desktop icon theme'
+)
+source=()
+sha256sums=()
+
+build() {
+    cmake -S "${startdir}" -B "${srcdir}/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DKRANE_WITH_PIPEWIRE=ON \
+        -DKRANE_WITH_DBUSMENU=ON
+    cmake --build "${srcdir}/build"
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+}

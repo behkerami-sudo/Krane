@@ -1,0 +1,73 @@
+<!--
+  Add these keybindings inside <keyboard>...</keyboard> in ~/.config/openbox/rc.xml
+  and run `openbox --reconfigure` to bind global shortcuts to Krane Next IPC.
+-->
+
+<!-- App Launcher / Start Drawer -->
+<keybind key="W-space">
+  <action name="Execute">
+    <command>krane-next --toggle-launcher</command>
+  </action>
+</keybind>
+
+<!-- Command Palette -->
+<keybind key="A-space">
+  <action name="Execute">
+    <command>krane-next --toggle-palette</command>
+  </action>
+</keybind>
+
+<!-- Control Center -->
+<keybind key="W-a">
+  <action name="Execute">
+    <command>krane-next --toggle-control-center</command>
+  </action>
+</keybind>
+
+<!-- Notification Sidebar -->
+<keybind key="W-n">
+  <action name="Execute">
+    <command>krane-next --toggle-notifications</command>
+  </action>
+</keybind>
+
+<!-- Audio Media Keys -->
+<keybind key="XF86AudioRaiseVolume">
+  <action name="Execute">
+    <command>krane-next --volume-up</command>
+  </action>
+</keybind>
+
+<keybind key="XF86AudioLowerVolume">
+  <action name="Execute">
+    <command>krane-next --volume-down</command>
+  </action>
+</keybind>
+
+<keybind key="XF86AudioMute">
+  <action name="Execute">
+    <command>krane-next --volume-mute</command>
+  </action>
+</keybind>
+
+<!-- Brightness Media Keys -->
+<keybind key="XF86MonBrightnessUp">
+  <action name="Execute">
+    <command>krane-next --brightness-up</command>
+  </action>
+</keybind>
+
+<keybind key="XF86MonBrightnessDown">
+  <action name="Execute">
+    <command>krane-next --brightness-down</command>
+  </action>
+</keybind>
+
+<!--
+  Also disable Openbox's native dock edge reservation if unused:
+  <dock>
+    <position>TopLeft</position>
+    <autoHide>yes</autoHide>
+    <noStrut>yes</noStrut>
+  </dock>
+-->

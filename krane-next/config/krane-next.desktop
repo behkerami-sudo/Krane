@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Krane Next
+Comment=Remix OS-inspired Qt 6/QML desktop shell for LXQt + Openbox
+Exec=krane-next
+Icon=desktop
+Terminal=false
+OnlyShowIn=LXQt;Openbox;
+X-LXQt-Module=true
+X-GNOME-Autostart-Phase=Panel
