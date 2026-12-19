@@ -72,7 +72,7 @@ Rectangle {
                     height: parent.height
                     radius: 3
                     color: Theme.primary
-                    Behavior on width { NumberAnimation { duration: 250 } }
+                    Behavior on width { NumberAnimation { duration: Theme.animationsEnabled ? 220 : 0 } }
                 }
             }
         }
@@ -106,7 +106,7 @@ Rectangle {
                     height: parent.height
                     radius: 3
                     color: Theme.accent
-                    Behavior on width { NumberAnimation { duration: 250 } }
+                    Behavior on width { NumberAnimation { duration: Theme.animationsEnabled ? 220 : 0 } }
                 }
             }
         }

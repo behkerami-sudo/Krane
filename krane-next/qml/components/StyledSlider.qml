@@ -13,13 +13,13 @@ Row {
     signal userMoved(real newValue)
     signal iconClicked()
 
-    height: 36
+    height: Theme.touchMode ? 42 : 36
     spacing: 10
 
     Rectangle {
-        width: 30
-        height: 30
-        radius: 15
+        width: Theme.touchMode ? 38 : 32
+        height: Theme.touchMode ? 38 : 32
+        radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         color: iconMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
 
@@ -42,26 +42,34 @@ Row {
     Slider {
         id: slider
         anchors.verticalCenter: parent.verticalCenter
-        width: root.width - 80
+        width: Math.max(80, root.width - (Theme.touchMode ? 94 : 84))
+        height: Theme.touchMode ? 38 : 30
         from: root.from
         to: root.to
-        value: root.value
         onMoved: root.userMoved(value)
+
+        // Keep binding intact after programmatic updates or backend rejection rollbacks
+        Binding {
+            target: slider
+            property: "value"
+            value: root.value
+            when: !slider.pressed
+        }
 
         background: Rectangle {
             x: slider.leftPadding
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
             implicitWidth: 160
-            implicitHeight: 5
+            implicitHeight: Theme.touchMode ? 7 : 5
             width: slider.availableWidth
             height: implicitHeight
-            radius: 3
+            radius: height / 2
             color: "#33FFFFFF"
 
             Rectangle {
                 width: slider.visualPosition * parent.width
                 height: parent.height
-                radius: 3
+                radius: height / 2
                 color: root.muted ? Theme.textMuted : Theme.primary
             }
         }
@@ -69,25 +77,25 @@ Row {
         handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
-            implicitWidth: 14
-            implicitHeight: 14
-            radius: 7
+            implicitWidth: Theme.touchMode ? 20 : 15
+            implicitHeight: Theme.touchMode ? 20 : 15
+            radius: width / 2
             color: "#FFFFFF"
             border.width: 2
             border.color: root.muted ? Theme.textMuted : Theme.primary
             scale: slider.pressed ? 1.15 : 1.0
 
             Behavior on scale {
-                NumberAnimation { duration: 100 }
+                NumberAnimation { duration: Theme.animFast }
             }
         }
     }
 
     Text {
         anchors.verticalCenter: parent.verticalCenter
-        width: 36
+        width: 38
         horizontalAlignment: Text.AlignRight
-        text: Math.round(root.value) + root.suffix
+        text: Math.round(slider.pressed ? slider.value : root.value) + root.suffix
         color: Theme.textSecondary
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontXs

@@ -13,7 +13,7 @@ Window {
 
     onVisibleChanged: {
         if (visible) {
-            windowManager.configureOverlayWindow(osd, true, true)
+            windowManager.configureOverlayWindow(osd, true, true, "osd")
         }
     }
 
@@ -58,7 +58,7 @@ Window {
                         radius: 3
                         color: Theme.primary
 
-                        Behavior on width { NumberAnimation { duration: 90 } }
+                        Behavior on width { NumberAnimation { duration: Theme.animFast } }
                     }
                 }
             }

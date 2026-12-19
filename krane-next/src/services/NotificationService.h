@@ -51,6 +51,7 @@ class NotificationService : public QObject {
     Q_PROPERTY(int unreadCount READ unreadCount NOTIFY historyChanged)
     Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY doNotDisturbChanged)
     Q_PROPERTY(bool serverActive READ serverActive NOTIFY serverActiveChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
 
 public:
     explicit NotificationService(QObject *parent = nullptr);
@@ -63,6 +64,7 @@ public:
     void setDoNotDisturb(bool dnd);
 
     bool serverActive() const { return m_serverActive; }
+    QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void registerDbusService();
     Q_INVOKABLE void dismissToast(uint id);
@@ -88,15 +90,18 @@ signals:
     void activeToastsChanged();
     void doNotDisturbChanged();
     void serverActiveChanged();
+    void errorChanged();
 
 private:
     void removeFromToasts(uint id);
     static QVariantList parseActions(const QStringList &rawActions);
+    void setError(const QString &msg);
 
     NotificationsAdaptor *m_adaptor = nullptr;
     bool m_serverActive = false;
     bool m_doNotDisturb = false;
     uint m_nextId = 1;
+    QString m_lastError;
 
     QVariantList m_history;
     QVariantList m_activeToasts;

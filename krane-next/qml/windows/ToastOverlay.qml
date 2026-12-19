@@ -13,7 +13,7 @@ Window {
 
     onVisibleChanged: {
         if (visible) {
-            windowManager.configureOverlayWindow(toasts, true, true)
+            windowManager.configureOverlayWindow(toasts, true, true, "notification")
         }
     }
 
@@ -25,10 +25,36 @@ Window {
         Repeater {
             model: notificationService.activeToasts
             delegate: GlassCard {
+                id: toastCard
                 required property var modelData
                 width: toastCol.width
                 implicitHeight: inner.implicitHeight + 20
                 border.color: (modelData.urgency || 1) >= 2 ? Theme.danger : Theme.borderStrong
+
+                // Background tap opens notification center (declared BEFORE content, no z:-1 bug!)
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        notificationService.dismissToast(toastCard.modelData.id)
+                        shellState.togglePopup("notifications")
+                    }
+                }
+
+                // Touch swipe-right gesture dismisses individual toast
+                DragHandler {
+                    target: toastCard
+                    yAxis.enabled: false
+                    xAxis.enabled: true
+                    onActiveChanged: {
+                        if (!active) {
+                            if (toastCard.x > 80) {
+                                notificationService.dismissToast(toastCard.modelData.id)
+                            }
+                            toastCard.x = 0
+                        }
+                    }
+                }
 
                 Column {
                     id: inner
@@ -41,14 +67,14 @@ Window {
                         spacing: 8
 
                         AppIcon {
-                            iconName: modelData.appIcon || "preferences-desktop-notification-bell"
+                            iconName: toastCard.modelData.appIcon || "preferences-desktop-notification-bell"
                             size: 16
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
                             width: parent.width - 48
-                            text: modelData.appName || "System"
+                            text: toastCard.modelData.appName || "System"
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
@@ -60,32 +86,33 @@ Window {
                         Text {
                             text: "×"
                             color: Theme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: 16
                             anchors.verticalCenter: parent.verticalCenter
 
                             MouseArea {
                                 anchors.fill: parent
-                                anchors.margins: -4
+                                anchors.margins: -8
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: notificationService.dismissToast(modelData.id)
+                                onClicked: notificationService.dismissToast(toastCard.modelData.id)
                             }
                         }
                     }
 
                     Text {
                         width: parent.width
-                        text: modelData.summary || ""
+                        text: toastCard.modelData.summary || ""
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSm
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                     }
 
                     Text {
-                        visible: (modelData.body || "").length > 0
+                        visible: (toastCard.modelData.body || "").length > 0
                         width: parent.width
-                        text: modelData.body || ""
+                        text: toastCard.modelData.body || ""
                         color: Theme.textSecondary
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontXs
@@ -94,15 +121,21 @@ Window {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                     }
-                }
 
-                MouseArea {
-                    anchors.fill: parent
-                    z: -1
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        notificationService.dismissToast(modelData.id)
-                        shellState.togglePopup("notifications")
+                    Row {
+                        visible: (toastCard.modelData.actions || []).length > 0
+                        spacing: 6
+
+                        Repeater {
+                            model: toastCard.modelData.actions || []
+                            delegate: ActionButton {
+                                required property var modelData
+                                text: modelData.label || ""
+                                active: true
+                                implicitHeight: 28
+                                onClicked: notificationService.invokeAction(toastCard.modelData.id, modelData.key)
+                            }
+                        }
                     }
                 }
             }

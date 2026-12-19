@@ -16,6 +16,7 @@ class AudioService : public QObject {
     Q_PROPERTY(bool micMuted READ micMuted WRITE setMicMuted NOTIFY stateChanged)
     Q_PROPERTY(QString volumeIcon READ volumeIcon NOTIFY stateChanged)
     Q_PROPERTY(QString backendName READ backendName CONSTANT)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
 
 public:
     explicit AudioService(QObject *parent = nullptr);
@@ -28,6 +29,7 @@ public:
     bool micMuted() const { return m_micMuted; }
     QString volumeIcon() const;
     QString backendName() const;
+    QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setVolume(int percent);
@@ -40,21 +42,27 @@ public:
 
 signals:
     void stateChanged();
+    void errorChanged();
     void osdRequested(const QString &icon, const QString &label, double normalized);
 
 private:
     bool detectBackend();
-    bool readEndpoint(const QString &target, int &outPercent, bool &outMuted) const;
+    void queryEndpointAsync(bool isSource);
     void writeVolume(const QString &target, int percent);
     void writeMute(const QString &target, bool mute);
+    void setError(const QString &msg);
 
     bool m_available = false;
     bool m_useWpctl = false;
     bool m_usePactl = false;
+    bool m_sinkQueryBusy = false;
+    bool m_sourceQueryBusy = false;
+
     int m_volume = 50;
     bool m_muted = false;
     int m_micVolume = 70;
     bool m_micMuted = false;
+    QString m_lastError;
 
     QTimer m_pollTimer;
     QTimer m_debounceTimer;

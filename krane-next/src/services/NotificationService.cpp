@@ -1,4 +1,5 @@
 #include "NotificationService.h"
+#include "core/CoreUtils.h"
 
 #include <QDBusConnection>
 #include <QDateTime>
@@ -44,7 +45,7 @@ void NotificationsAdaptor::CloseNotification(uint id)
 QString NotificationsAdaptor::GetServerInformation(QString &vendor, QString &version, QString &specVersion) const
 {
     vendor = QStringLiteral("Krane");
-    version = QStringLiteral("0.1.0");
+    version = QStringLiteral("0.2.0");
     specVersion = QStringLiteral("1.2");
     return QStringLiteral("Krane Next");
 }
@@ -56,10 +57,20 @@ NotificationService::NotificationService(QObject *parent)
     registerDbusService();
 }
 
+void NotificationService::setError(const QString &msg)
+{
+    if (m_lastError == msg) return;
+    m_lastError = msg;
+    emit errorChanged();
+}
+
 void NotificationService::registerDbusService()
 {
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
+        m_serverActive = false;
+        setError(QStringLiteral("Session D-Bus unavailable; notifications are local only"));
+        emit serverActiveChanged();
         return;
     }
 
@@ -69,6 +80,11 @@ void NotificationService::registerDbusService()
         QDBusConnection::ExportAdaptors
     );
     m_serverActive = bus.registerService(QStringLiteral("org.freedesktop.Notifications"));
+    if (!m_serverActive) {
+        setError(QStringLiteral("Another notification daemon already owns org.freedesktop.Notifications"));
+    } else {
+        setError(QString());
+    }
     emit serverActiveChanged();
 }
 
@@ -99,23 +115,34 @@ uint NotificationService::handleNotify(
     int expireTimeout
 )
 {
+    if (m_nextId == 0) m_nextId = 1; // Spec forbids notification ID 0
     const uint id = (replacesId > 0) ? replacesId : m_nextId++;
-    const int urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
+    const int urgency = qBound(0, hints.value(QStringLiteral("urgency"), 1).toInt(), 2);
     const bool transient = hints.value(QStringLiteral("transient"), false).toBool();
+
+    QString resolvedIcon = appIcon.trimmed();
+    if (resolvedIcon.isEmpty()) {
+        resolvedIcon = hints.value(QStringLiteral("image-path")).toString().trimmed();
+    }
+    if (resolvedIcon.isEmpty()) {
+        resolvedIcon = QStringLiteral("preferences-desktop-notification-bell");
+    }
+
+    const QString cleanSummary = QString::fromStdString(utils::sanitizeNotificationMarkup(summary.toStdString()));
+    const QString cleanBody = QString::fromStdString(utils::sanitizeNotificationMarkup(body.toStdString()));
 
     const QVariantMap entry{
         {QStringLiteral("id"), id},
         {QStringLiteral("appName"), appName.isEmpty() ? QStringLiteral("System") : appName},
-        {QStringLiteral("appIcon"), appIcon.isEmpty() ? QStringLiteral("preferences-desktop-notification-bell") : appIcon},
-        {QStringLiteral("summary"), summary},
-        {QStringLiteral("body"), body},
+        {QStringLiteral("appIcon"), resolvedIcon},
+        {QStringLiteral("summary"), cleanSummary},
+        {QStringLiteral("body"), cleanBody},
         {QStringLiteral("urgency"), urgency},
         {QStringLiteral("actions"), parseActions(actions)},
         {QStringLiteral("timestamp"), QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"))},
     };
 
     if (!transient) {
-        // Replace existing entry if replacesId matched
         for (int i = 0; i < m_history.size(); ++i) {
             if (m_history.at(i).toMap().value(QStringLiteral("id")).toUInt() == id) {
                 m_history.removeAt(i);
@@ -123,14 +150,12 @@ uint NotificationService::handleNotify(
             }
         }
         m_history.prepend(entry);
-        // Cap history to 60 items for low memory on ARM
         while (m_history.size() > 60) {
             m_history.removeLast();
         }
         emit historyChanged();
     }
 
-    // Show toast unless DND is active (allow critical urgency=2 through)
     if (!m_doNotDisturb || urgency >= 2) {
         removeFromToasts(id);
         m_activeToasts.prepend(entry);
@@ -143,15 +168,30 @@ uint NotificationService::handleNotify(
         }
         emit activeToastsChanged();
 
-        const int timeoutMs = (expireTimeout > 0) ? expireTimeout : (urgency >= 2 ? 9000 : 5000);
-        auto *timer = new QTimer(this);
-        timer->setSingleShot(true);
-        timer->setInterval(timeoutMs);
-        connect(timer, &QTimer::timeout, this, [this, id]() {
-            dismissToast(id);
-        });
-        m_toastTimers.insert(id, timer);
-        timer->start();
+        // FreeDesktop Notifications Spec 1.2:
+        //   expireTimeout == 0  -> never auto-expire (sticky until user dismisses)
+        //   expireTimeout <  0  -> server default
+        //   expireTimeout >  0  -> explicit duration in milliseconds
+        int timeoutMs = 0;
+        if (expireTimeout > 0) {
+            timeoutMs = qBound(1000, expireTimeout, 60000);
+        } else if (expireTimeout < 0) {
+            timeoutMs = (urgency >= 2) ? 9000 : 5000;
+        } else {
+            // Sticky notification unless user explicitly dismisses it
+            timeoutMs = 0;
+        }
+
+        if (timeoutMs > 0) {
+            auto *timer = new QTimer(this);
+            timer->setSingleShot(true);
+            timer->setInterval(timeoutMs);
+            connect(timer, &QTimer::timeout, this, [this, id]() {
+                dismissToast(id);
+            });
+            m_toastTimers.insert(id, timer);
+            timer->start();
+        }
     }
 
     return id;
@@ -183,7 +223,7 @@ void NotificationService::dismissToast(uint id)
 
 void NotificationService::removeNotification(uint id)
 {
-    handleCloseNotification(id, 2); // 2 = dismissed by user
+    handleCloseNotification(id, 2);
 }
 
 void NotificationService::clearAll()
@@ -217,7 +257,7 @@ void NotificationService::invokeAction(uint id, const QString &actionKey)
 
 void NotificationService::pushInternalNotification(const QString &appName, const QString &summary, const QString &body, const QString &icon)
 {
-    handleNotify(appName, 0, icon, summary, body, {}, {}, 4500);
+    handleNotify(appName, 0, icon, summary, body, {}, {}, -1);
 }
 
 void NotificationService::removeFromToasts(uint id)

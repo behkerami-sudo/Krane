@@ -1,8 +1,13 @@
 #include "AppIndexService.h"
+#include "CoreUtils.h"
 
+#include <QClipboard>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
@@ -13,149 +18,65 @@
 
 namespace krane {
 
-namespace {
-
-// Minimal recursive-descent arithmetic evaluator for Command Palette (`= 12 * (4+3)`).
-class MathParser {
-public:
-    explicit MathParser(const QString &expr) : m_expr(expr) {}
-
-    bool parse(double &result)
-    {
-        skipWs();
-        if (m_pos >= m_expr.size()) return false;
-        bool ok = true;
-        result = parseAddSub(ok);
-        skipWs();
-        return ok && m_pos == m_expr.size() && std::isfinite(result);
-    }
-
-private:
-    void skipWs()
-    {
-        while (m_pos < m_expr.size() && m_expr.at(m_pos).isSpace()) ++m_pos;
-    }
-
-    double parseAddSub(bool &ok)
-    {
-        double v = parseMulDiv(ok);
-        while (ok) {
-            skipWs();
-            if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('+')) {
-                ++m_pos;
-                v += parseMulDiv(ok);
-            } else if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('-')) {
-                ++m_pos;
-                v -= parseMulDiv(ok);
-            } else {
-                break;
-            }
-        }
-        return v;
-    }
-
-    double parseMulDiv(bool &ok)
-    {
-        double v = parseUnary(ok);
-        while (ok) {
-            skipWs();
-            if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('*')) {
-                ++m_pos;
-                v *= parseUnary(ok);
-            } else if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('/')) {
-                ++m_pos;
-                const double denom = parseUnary(ok);
-                if (denom == 0.0) {
-                    ok = false;
-                    return 0.0;
-                }
-                v /= denom;
-            } else if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('%')) {
-                ++m_pos;
-                const double denom = parseUnary(ok);
-                if (denom == 0.0) {
-                    ok = false;
-                    return 0.0;
-                }
-                v = std::fmod(v, denom);
-            } else {
-                break;
-            }
-        }
-        return v;
-    }
-
-    double parseUnary(bool &ok)
-    {
-        skipWs();
-        if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('-')) {
-            ++m_pos;
-            return -parseUnary(ok);
-        }
-        if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('+')) {
-            ++m_pos;
-            return parseUnary(ok);
-        }
-        return parsePower(ok);
-    }
-
-    double parsePower(bool &ok)
-    {
-        double base = parsePrimary(ok);
-        skipWs();
-        if (ok && m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('^')) {
-            ++m_pos;
-            const double exp = parseUnary(ok);
-            base = std::pow(base, exp);
-        }
-        return base;
-    }
-
-    double parsePrimary(bool &ok)
-    {
-        skipWs();
-        if (m_pos < m_expr.size() && m_expr.at(m_pos) == QLatin1Char('(')) {
-            ++m_pos;
-            const double v = parseAddSub(ok);
-            skipWs();
-            if (m_pos >= m_expr.size() || m_expr.at(m_pos) != QLatin1Char(')')) {
-                ok = false;
-                return 0.0;
-            }
-            ++m_pos;
-            return v;
-        }
-
-        const int start = m_pos;
-        bool hasDot = false;
-        while (m_pos < m_expr.size()) {
-            const QChar c = m_expr.at(m_pos);
-            if (c.isDigit()) {
-                ++m_pos;
-            } else if (c == QLatin1Char('.') && !hasDot) {
-                hasDot = true;
-                ++m_pos;
-            } else {
-                break;
-            }
-        }
-        if (m_pos == start) {
-            ok = false;
-            return 0.0;
-        }
-        return m_expr.mid(start, m_pos - start).toDouble(&ok);
-    }
-
-    QString m_expr;
-    int m_pos = 0;
-};
-
-} // namespace
-
 AppIndexService::AppIndexService(QObject *parent)
     : QObject(parent)
 {
+    m_rescanTimer.setSingleShot(true);
+    m_rescanTimer.setInterval(600);
+    connect(&m_rescanTimer, &QTimer::timeout, this, &AppIndexService::rescan);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
+        m_rescanTimer.start();
+    });
+
     rescan();
+}
+
+void AppIndexService::setupWatcher(const QStringList &dirs)
+{
+    const QStringList existing = m_watcher.directories();
+    if (!existing.isEmpty()) {
+        m_watcher.removePaths(existing);
+    }
+    for (const QString &dirPath : dirs) {
+        if (QDir(dirPath).exists()) {
+            m_watcher.addPath(dirPath);
+        }
+    }
+}
+
+bool AppIndexService::passesDesktopVisibility(const QString &onlyShowIn, const QString &notShowIn)
+{
+    const QStringList desktopTokens = {QStringLiteral("LXQt"), QStringLiteral("Openbox"), QStringLiteral("KraneNext")};
+    if (!onlyShowIn.isEmpty()) {
+        const QStringList allowed = onlyShowIn.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        bool match = false;
+        for (const QString &tok : desktopTokens) {
+            if (allowed.contains(tok, Qt::CaseInsensitive)) {
+                match = true;
+                break;
+            }
+        }
+        if (!match) return false;
+    }
+    if (!notShowIn.isEmpty()) {
+        const QStringList denied = notShowIn.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const QString &tok : desktopTokens) {
+            if (denied.contains(tok, Qt::CaseInsensitive)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool AppIndexService::passesTryExec(const QString &tryExec)
+{
+    if (tryExec.isEmpty()) return true;
+    const QFileInfo info(tryExec);
+    if (info.isAbsolute()) {
+        return info.exists() && info.isExecutable();
+    }
+    return !QStandardPaths::findExecutable(tryExec).isEmpty();
 }
 
 void AppIndexService::rescan()
@@ -164,10 +85,24 @@ void AppIndexService::rescan()
     m_indexById.clear();
 
     QStringList searchDirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
-    const QString fallbackSys = QStringLiteral("/usr/share/applications");
-    if (!searchDirs.contains(fallbackSys)) {
-        searchDirs.append(fallbackSys);
+    const QStringList extraDirs = {
+        QStringLiteral("/usr/share/applications"),
+        QDir::homePath() + QStringLiteral("/.local/share/flatpak/exports/share/applications"),
+        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
+    };
+    for (const QString &d : extraDirs) {
+        if (!searchDirs.contains(d)) {
+            searchDirs.append(d);
+        }
     }
+    setupWatcher(searchDirs);
+
+    const QString localeFull = QLocale::system().name();                  // e.g. en_US
+    const QString localeLang = localeFull.section(QLatin1Char('_'), 0, 0); // e.g. en
+    const QString localizedNameKey = QStringLiteral("Name[%1]").arg(localeFull);
+    const QString localizedNameLangKey = QStringLiteral("Name[%1]").arg(localeLang);
+    const QString localizedCommentKey = QStringLiteral("Comment[%1]").arg(localeFull);
+    const QString localizedCommentLangKey = QStringLiteral("Comment[%1]").arg(localeLang);
 
     QSet<QString> seenIds;
     QSet<QString> categorySet;
@@ -176,26 +111,29 @@ void AppIndexService::rescan()
         QDir dir(dirPath);
         if (!dir.exists()) continue;
 
-        const QFileInfoList entries = dir.entryInfoList(
-            {QStringLiteral("*.desktop")},
-            QDir::Files | QDir::Readable,
-            QDir::Name
-        );
-
-        for (const QFileInfo &info : entries) {
-            const QString desktopId = info.fileName();
+        QDirIterator it(dirPath, {QStringLiteral("*.desktop")}, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString filePath = it.next();
+            const QString relPath = dir.relativeFilePath(filePath);
+            QString desktopId = relPath;
+            desktopId.replace(QLatin1Char('/'), QLatin1Char('-'));
             if (seenIds.contains(desktopId)) continue;
             seenIds.insert(desktopId);
 
-            QFile file(info.absoluteFilePath());
+            QFile file(filePath);
             if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
 
             bool inDesktopEntry = false;
             bool hidden = false;
             bool noDisplay = false;
             QString type;
+            QString onlyShowIn;
+            QString notShowIn;
+            QString locName;
+            QString locComment;
             AppRecord rec;
             rec.desktopId = desktopId;
+            rec.launchCount = m_launchCounts.value(desktopId, 0);
 
             QTextStream in(&file);
             while (!in.atEnd()) {
@@ -216,17 +154,28 @@ void AppIndexService::rescan()
                 if (key == QStringLiteral("Type")) type = val;
                 else if (key == QStringLiteral("Hidden")) hidden = (val == QStringLiteral("true"));
                 else if (key == QStringLiteral("NoDisplay")) noDisplay = (val == QStringLiteral("true"));
+                else if (key == QStringLiteral("OnlyShowIn")) onlyShowIn = val;
+                else if (key == QStringLiteral("NotShowIn")) notShowIn = val;
                 else if (key == QStringLiteral("Name") && rec.name.isEmpty()) rec.name = val;
+                else if (key == localizedNameKey || (locName.isEmpty() && key == localizedNameLangKey)) locName = val;
                 else if (key == QStringLiteral("GenericName") && rec.genericName.isEmpty()) rec.genericName = val;
                 else if (key == QStringLiteral("Comment") && rec.comment.isEmpty()) rec.comment = val;
+                else if (key == localizedCommentKey || (locComment.isEmpty() && key == localizedCommentLangKey)) locComment = val;
                 else if (key == QStringLiteral("Exec")) rec.exec = val;
+                else if (key == QStringLiteral("TryExec")) rec.tryExec = val;
                 else if (key == QStringLiteral("Icon")) rec.icon = val;
                 else if (key == QStringLiteral("Categories")) rec.category = normalizeCategory(val);
                 else if (key == QStringLiteral("Path")) rec.workingDir = val;
                 else if (key == QStringLiteral("Terminal")) rec.terminal = (val == QStringLiteral("true"));
             }
 
-            if (type != QStringLiteral("Application") || hidden || noDisplay || rec.name.isEmpty() || rec.exec.isEmpty()) {
+            if (!locName.isEmpty()) rec.name = locName;
+            if (!locComment.isEmpty()) rec.comment = locComment;
+
+            if (type != QStringLiteral("Application") || hidden || noDisplay ||
+                rec.name.isEmpty() || rec.exec.isEmpty() ||
+                !passesDesktopVisibility(onlyShowIn, notShowIn) ||
+                !passesTryExec(rec.tryExec)) {
                 continue;
             }
             if (rec.category.isEmpty()) {
@@ -304,26 +253,29 @@ QVariantList AppIndexService::commandPaletteResults(const QString &query) const
     QVariantList results;
     const QString trimmed = query.trimmed();
 
-    // 1. Instant math evaluation if prefixed with "=" or looks like an expression
-    if (trimmed.startsWith(QLatin1Char('=')) || trimmed.contains(QRegularExpression(QStringLiteral(R"(\d\s*[\+\-\*/\^%]\s*\d)")))) {
+    static const QRegularExpression mathHintRx(QStringLiteral(R"(\d\s*[\+\-\*/\^%]\s*\d)"));
+    if (trimmed.startsWith(QLatin1Char('=')) || trimmed.contains(mathHintRx)) {
         const QString expr = trimmed.startsWith(QLatin1Char('=')) ? trimmed.mid(1) : trimmed;
         const QString answer = evaluateMath(expr);
         if (!answer.isEmpty()) {
             results.append(QVariantMap{
                 {QStringLiteral("kind"), QStringLiteral("math")},
                 {QStringLiteral("title"), answer},
-                {QStringLiteral("subtitle"), QStringLiteral("Result for %1").arg(expr.trimmed())},
+                {QStringLiteral("subtitle"), QStringLiteral("Copy result for %1").arg(expr.trimmed())},
                 {QStringLiteral("icon"), QStringLiteral("accessories-calculator")},
                 {QStringLiteral("action"), QStringLiteral("copy:") + answer},
             });
         }
     }
 
-    // 2. Built-in quick shell actions
     const QList<QVariantMap> quickActions = {
-        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Control Center")}, {QStringLiteral("subtitle"), QStringLiteral("Audio, Wi-Fi, Bluetooth, Brightness")}, {QStringLiteral("icon"), QStringLiteral("preferences-system")}, {QStringLiteral("action"), QStringLiteral("toggle-control")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Control Center")}, {QStringLiteral("subtitle"), QStringLiteral("Audio, Wi-Fi, Bluetooth, Brightness, Rotation")}, {QStringLiteral("icon"), QStringLiteral("preferences-system")}, {QStringLiteral("action"), QStringLiteral("toggle-control")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Notifications")}, {QStringLiteral("subtitle"), QStringLiteral("Open right-edge Notification Center")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-notification-bell")}, {QStringLiteral("action"), QStringLiteral("toggle-notifications")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Do Not Disturb")}, {QStringLiteral("subtitle"), QStringLiteral("Silence notification popups")}, {QStringLiteral("icon"), QStringLiteral("notifications-disabled")}, {QStringLiteral("action"), QStringLiteral("toggle-dnd")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Rotate Screen")}, {QStringLiteral("subtitle"), QStringLiteral("Cycle portrait / landscape orientation")}, {QStringLiteral("icon"), QStringLiteral("object-rotate-right")}, {QStringLiteral("action"), QStringLiteral("rotate-next")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Auto-Rotate")}, {QStringLiteral("subtitle"), QStringLiteral("Use tablet accelerometer via iio-sensor-proxy")}, {QStringLiteral("icon"), QStringLiteral("rotation-allowed")}, {QStringLiteral("action"), QStringLiteral("toggle-autorotate")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle On-Screen Keyboard")}, {QStringLiteral("subtitle"), QStringLiteral("Show or hide touch virtual keyboard")}, {QStringLiteral("icon"), QStringLiteral("input-keyboard")}, {QStringLiteral("action"), QStringLiteral("toggle-keyboard")}},
+        {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Lock Screen")}, {QStringLiteral("subtitle"), QStringLiteral("Lock the active session")}, {QStringLiteral("icon"), QStringLiteral("system-lock-screen")}, {QStringLiteral("action"), QStringLiteral("lock-screen")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Next Wallpaper")}, {QStringLiteral("subtitle"), QStringLiteral("Cycle desktop background image")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop-wallpaper")}, {QStringLiteral("action"), QStringLiteral("next-wallpaper")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Toggle Desktop Widgets")}, {QStringLiteral("subtitle"), QStringLiteral("Show or hide clock, stats & media widgets")}, {QStringLiteral("icon"), QStringLiteral("preferences-desktop")}, {QStringLiteral("action"), QStringLiteral("toggle-widgets")}},
         {{QStringLiteral("kind"), QStringLiteral("action")}, {QStringLiteral("title"), QStringLiteral("Edit Widget Layout")}, {QStringLiteral("subtitle"), QStringLiteral("Drag desktop widgets to snap positions")}, {QStringLiteral("icon"), QStringLiteral("transform-move")}, {QStringLiteral("action"), QStringLiteral("edit-widgets")}},
@@ -340,7 +292,6 @@ QVariantList AppIndexService::commandPaletteResults(const QString &query) const
         }
     }
 
-    // 3. Matching desktop applications (cap to top 8 for snappy rendering)
     const QVariantList apps = filterApps(trimmed);
     const int limit = qMin(8, apps.size());
     for (int i = 0; i < limit; ++i) {
@@ -359,26 +310,49 @@ QVariantList AppIndexService::commandPaletteResults(const QString &query) const
 
 bool AppIndexService::launchApp(const QString &desktopId)
 {
-    if (!m_indexById.contains(desktopId)) return false;
+    if (!m_indexById.contains(desktopId)) {
+        emit launchFailed(QStringLiteral("Application not found: %1").arg(desktopId));
+        return false;
+    }
     AppRecord &rec = m_records[m_indexById.value(desktopId)];
-    const QString cleaned = stripFieldCodes(rec.exec);
-    if (cleaned.isEmpty()) return false;
+    const QString cleaned = QString::fromStdString(utils::stripDesktopFieldCodes(rec.exec.toStdString()));
+    if (cleaned.isEmpty()) {
+        emit launchFailed(QStringLiteral("Invalid Exec entry for %1").arg(rec.name));
+        return false;
+    }
 
     const QStringList parts = QProcess::splitCommand(cleaned);
-    if (parts.isEmpty()) return false;
+    if (parts.isEmpty()) {
+        emit launchFailed(QStringLiteral("Could not parse command for %1").arg(rec.name));
+        return false;
+    }
 
+    const QString workDir = (!rec.workingDir.isEmpty() && QDir(rec.workingDir).exists()) ? rec.workingDir : QString();
     bool ok = false;
     if (rec.terminal) {
-        ok = QProcess::startDetached(QStringLiteral("qterminal"), QStringList{QStringLiteral("-e")} + parts, rec.workingDir);
-        if (!ok) {
-            ok = QProcess::startDetached(QStringLiteral("xterm"), QStringList{QStringLiteral("-e")} + parts, rec.workingDir);
+        static const QStringList terminals = {
+            QStringLiteral("qterminal"),
+            QStringLiteral("lxterminal"),
+            QStringLiteral("alacritty"),
+            QStringLiteral("kitty"),
+            QStringLiteral("konsole"),
+            QStringLiteral("xterm"),
+        };
+        for (const QString &term : terminals) {
+            if (!QStandardPaths::findExecutable(term).isEmpty()) {
+                ok = QProcess::startDetached(term, QStringList{QStringLiteral("-e")} + parts, workDir);
+                if (ok) break;
+            }
         }
     } else {
-        ok = QProcess::startDetached(parts.first(), parts.mid(1), rec.workingDir);
+        ok = QProcess::startDetached(parts.first(), parts.mid(1), workDir);
     }
 
     if (ok) {
         rec.launchCount += 1;
+        m_launchCounts.insert(rec.desktopId, rec.launchCount);
+    } else {
+        emit launchFailed(QStringLiteral("Failed to launch %1").arg(rec.name));
     }
     return ok;
 }
@@ -387,14 +361,19 @@ bool AppIndexService::launchCommand(const QString &command)
 {
     const QStringList parts = QProcess::splitCommand(command);
     if (parts.isEmpty()) return false;
-    return QProcess::startDetached(parts.first(), parts.mid(1));
+    const bool ok = QProcess::startDetached(parts.first(), parts.mid(1));
+    if (!ok) {
+        emit launchFailed(QStringLiteral("Failed to run command: %1").arg(parts.first()));
+    }
+    return ok;
 }
 
 QString AppIndexService::evaluateMath(const QString &expression) const
 {
     double result = 0.0;
-    MathParser parser(expression);
-    if (!parser.parse(result)) return {};
+    if (!utils::MathEvaluator::evaluate(expression.toStdString(), result)) {
+        return {};
+    }
 
     if (std::abs(result - std::round(result)) < 1e-9 && std::abs(result) < 1e15) {
         return QString::number(static_cast<qlonglong>(std::llround(result)));
@@ -402,12 +381,15 @@ QString AppIndexService::evaluateMath(const QString &expression) const
     return QString::number(result, 'g', 10);
 }
 
-QString AppIndexService::stripFieldCodes(const QString &execLine)
+bool AppIndexService::copyToClipboard(const QString &text) const
 {
-    QString out = execLine;
-    out.replace(QRegularExpression(QStringLiteral(R"(%[fFuUdDnNickvm])")), QString());
-    out.replace(QStringLiteral("%%"), QStringLiteral("%"));
-    return out.simplified();
+    QClipboard *clip = QGuiApplication::clipboard();
+    if (!clip) return false;
+    clip->setText(text, QClipboard::Clipboard);
+    if (clip->supportsSelection()) {
+        clip->setText(text, QClipboard::Selection);
+    }
+    return true;
 }
 
 QString AppIndexService::normalizeCategory(const QString &rawCategories)
@@ -451,7 +433,6 @@ int AppIndexService::matchScore(const AppRecord &rec, const QString &queryLower)
     if (rec.comment.toLower().contains(queryLower)) return 40 + rec.launchCount;
     if (rec.desktopId.toLower().contains(queryLower)) return 30 + rec.launchCount;
 
-    // Lightweight subsequence fuzzy match against app name
     int qi = 0;
     for (int i = 0; i < nameLower.size() && qi < queryLower.size(); ++i) {
         if (nameLower.at(i) == queryLower.at(qi)) ++qi;

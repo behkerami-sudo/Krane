@@ -8,7 +8,7 @@ Window {
     height: Math.min(440, 74 + Math.max(1, resultsList.count) * 52)
     visible: shellState.paletteOpen
     color: "transparent"
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Popup
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Command Palette"
 
     property string query: ""
@@ -33,6 +33,15 @@ Window {
             shellState.togglePopup("notifications")
         } else if (act === "toggle-dnd") {
             configService.doNotDisturb = !configService.doNotDisturb
+        } else if (act === "rotate-next") {
+            displayService.rotateNext()
+        } else if (act === "toggle-autorotate") {
+            displayService.toggleAutoRotate()
+            configService.autoRotate = displayService.autoRotate
+        } else if (act === "toggle-keyboard") {
+            keyboardService.toggle()
+        } else if (act === "lock-screen") {
+            powerService.lockScreen()
         } else if (act === "next-wallpaper") {
             configService.nextWallpaper()
         } else if (act === "toggle-widgets") {
@@ -46,15 +55,28 @@ Window {
             appIndex.rescan()
             notificationService.pushInternalNotification("Krane Next", "App index refreshed", "Rescanned desktop entries")
         } else if (act.startsWith("copy:")) {
-            notificationService.pushInternalNotification("Calculator", act.slice(5), "Result evaluated")
+            const val = act.slice(5)
+            const copied = appIndex.copyToClipboard(val)
+            notificationService.pushInternalNotification(
+                "Calculator",
+                val,
+                copied ? "Copied to clipboard" : "Evaluated result (clipboard unavailable)"
+            )
+        }
+    }
+
+    onActiveChanged: {
+        if (!active && visible) {
+            shellState.closeAllPopups()
         }
     }
 
     onVisibleChanged: {
         if (visible) {
-            windowManager.configureOverlayWindow(palette, true, true)
+            windowManager.configureOverlayWindow(palette, true, true, "popup")
             query = ""
             refreshResults()
+            requestActivate()
             input.forceActiveFocus()
         }
     }
@@ -67,7 +89,6 @@ Window {
             anchors.margins: 10
             spacing: 8
 
-            // Input field
             Rectangle {
                 width: parent.width
                 height: 46
@@ -140,7 +161,6 @@ Window {
                 }
             }
 
-            // Results list
             ListView {
                 id: resultsList
                 width: parent.width
@@ -159,7 +179,7 @@ Window {
                         ? Theme.primarySoft
                         : (itemMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
                     border.width: index === palette.selectedIndex ? 1 : 0
-                    border.color: "#442196F3"
+                    border.color: Theme.primaryBorder
 
                     Row {
                         anchors.fill: parent

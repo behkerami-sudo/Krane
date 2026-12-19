@@ -1,37 +1,101 @@
 #include "SysStatsService.h"
+#include "CoreUtils.h"
 
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
 #include <QTextStream>
+#include <cmath>
 
 namespace krane {
 
 SysStatsService::SysStatsService(QObject *parent)
     : QObject(parent)
 {
-    m_timer.setInterval(2000);
+    discoverThermalPath();
+    m_timer.setInterval(3000);
     connect(&m_timer, &QTimer::timeout, this, &SysStatsService::sample);
     sample();
-    m_timer.start();
+    if (m_active) {
+        m_timer.start();
+    }
+}
+
+void SysStatsService::setActive(bool active)
+{
+    if (m_active == active) return;
+    m_active = active;
+    if (m_active) {
+        sample();
+        m_timer.start();
+    } else {
+        m_timer.stop();
+    }
+    emit activeChanged();
+}
+
+void SysStatsService::discoverThermalPath()
+{
+    // Prefer MediaTek MT8183 SoC/CPU thermal zones over battery/charger zones
+    QDir thermalDir(QStringLiteral("/sys/class/thermal"));
+    if (!thermalDir.exists()) return;
+
+    QString fallback;
+    const QStringList zones = thermalDir.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs, QDir::Name);
+    for (const QString &zone : zones) {
+        const QString tempPath = thermalDir.filePath(zone + QStringLiteral("/temp"));
+        if (!QFile::exists(tempPath)) continue;
+
+        QFile typeFile(thermalDir.filePath(zone + QStringLiteral("/type")));
+        QString typeName;
+        if (typeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            typeName = QString::fromLatin1(typeFile.readAll()).trimmed().toLower();
+        }
+
+        if (typeName.contains(QStringLiteral("cpu")) ||
+            typeName.contains(QStringLiteral("soc")) ||
+            typeName.contains(QStringLiteral("mtktscpu")) ||
+            typeName.contains(QStringLiteral("package")) ||
+            typeName.contains(QStringLiteral("big"))) {
+            m_cpuThermalPath = tempPath;
+            return;
+        }
+        if (fallback.isEmpty() && !typeName.contains(QStringLiteral("battery")) &&
+            !typeName.contains(QStringLiteral("chg"))) {
+            fallback = tempPath;
+        }
+    }
+    m_cpuThermalPath = fallback;
 }
 
 void SysStatsService::sample()
 {
+    const double oldCpu = m_cpuUsage;
+    const double oldMem = m_memoryUsage;
+    const double oldTemp = m_temperatureC;
+    const QString oldUp = m_uptimeText;
+
     readCpu();
     readMemory();
     readTemperature();
     readUptime();
-    emit statsChanged();
+
+    if (std::abs(m_cpuUsage - oldCpu) >= 0.005 ||
+        std::abs(m_memoryUsage - oldMem) >= 0.005 ||
+        std::abs(m_temperatureC - oldTemp) >= 0.5 ||
+        m_uptimeText != oldUp) {
+        emit statsChanged();
+    }
 }
 
 void SysStatsService::readCpu()
 {
+    static const QRegularExpression wsRx(QStringLiteral(R"(\s+)"));
     QFile file(QStringLiteral("/proc/stat"));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     const QString line = QString::fromLatin1(file.readLine());
-    const QStringList parts = line.split(QRegularExpression(QStringLiteral(R"(\s+)")), Qt::SkipEmptyParts);
+    const QStringList parts = line.split(wsRx, Qt::SkipEmptyParts);
     if (parts.size() < 5 || parts.first() != QStringLiteral("cpu")) return;
 
     qulonglong total = 0;
@@ -41,10 +105,8 @@ void SysStatsService::readCpu()
     const qulonglong idle = parts.at(4).toULongLong()
         + (parts.size() > 5 ? parts.at(5).toULongLong() : 0);
 
-    if (m_prevTotal > 0 && total > m_prevTotal) {
-        const qulonglong diffTotal = total - m_prevTotal;
-        const qulonglong diffIdle = idle - m_prevIdle;
-        m_cpuUsage = qBound(0.0, static_cast<double>(diffTotal - diffIdle) / static_cast<double>(diffTotal), 1.0);
+    if (m_prevTotal > 0) {
+        m_cpuUsage = utils::computeCpuUsage(m_prevTotal, m_prevIdle, total, idle);
     }
 
     m_prevTotal = total;
@@ -53,6 +115,7 @@ void SysStatsService::readCpu()
 
 void SysStatsService::readMemory()
 {
+    static const QRegularExpression wsRx(QStringLiteral(R"(\s+)"));
     QFile file(QStringLiteral("/proc/meminfo"));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
@@ -63,9 +126,9 @@ void SysStatsService::readMemory()
     while (!in.atEnd()) {
         const QString line = in.readLine();
         if (line.startsWith(QStringLiteral("MemTotal:"))) {
-            totalKb = line.section(QRegularExpression(QStringLiteral(R"(\s+)")), 1, 1).toULongLong();
+            totalKb = line.section(wsRx, 1, 1).toULongLong();
         } else if (line.startsWith(QStringLiteral("MemAvailable:"))) {
-            availKb = line.section(QRegularExpression(QStringLiteral(R"(\s+)")), 1, 1).toULongLong();
+            availKb = line.section(wsRx, 1, 1).toULongLong();
         }
         if (totalKb > 0 && availKb > 0) break;
     }
@@ -80,26 +143,23 @@ void SysStatsService::readMemory()
 
 void SysStatsService::readTemperature()
 {
-    // Prefer ARM SoC thermal zones under /sys/class/thermal/thermal_zone*
-    QDir thermalDir(QStringLiteral("/sys/class/thermal"));
-    if (!thermalDir.exists()) {
+    if (m_cpuThermalPath.isEmpty()) {
         m_temperatureC = -1.0;
         return;
     }
 
-    double hottest = -1.0;
-    const QStringList zones = thermalDir.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs);
-    for (const QString &zone : zones) {
-        QFile tempFile(thermalDir.filePath(zone + QStringLiteral("/temp")));
-        if (!tempFile.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
-        bool ok = false;
-        const double milliC = QString::fromLatin1(tempFile.readAll()).trimmed().toDouble(&ok);
-        if (ok && milliC > 0.0 && milliC < 150000.0) {
-            const double c = milliC / 1000.0;
-            if (c > hottest) hottest = c;
-        }
+    QFile tempFile(m_cpuThermalPath);
+    if (!tempFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        m_temperatureC = -1.0;
+        return;
     }
-    m_temperatureC = hottest;
+    bool ok = false;
+    const double milliC = QString::fromLatin1(tempFile.readAll()).trimmed().toDouble(&ok);
+    if (ok && milliC > 0.0 && milliC < 150000.0) {
+        m_temperatureC = milliC / 1000.0;
+    } else {
+        m_temperatureC = -1.0;
+    }
 }
 
 void SysStatsService::readUptime()

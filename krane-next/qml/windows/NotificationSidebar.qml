@@ -5,15 +5,22 @@ import KraneNext
 
 Window {
     id: sidebar
-    width: 360
+    width: 368
     visible: shellState.notificationsOpen
     color: "transparent"
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Popup
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Notification Center"
+
+    onActiveChanged: {
+        if (!active && visible) {
+            shellState.closeAllPopups()
+        }
+    }
 
     onVisibleChanged: {
         if (visible) {
-            windowManager.configureOverlayWindow(sidebar, true, true)
+            windowManager.configureOverlayWindow(sidebar, true, true, "sidebar")
+            requestActivate()
         }
     }
 
@@ -21,7 +28,18 @@ Window {
         anchors.fill: parent
         color: windowManager.compositorActive ? Theme.bgPanel : Theme.bgPanelOpaque
 
-        // Left border hairline separating drawer from Openbox desktop
+        // Swipe right to dismiss Notification Center
+        DragHandler {
+            target: null
+            xAxis.enabled: true
+            yAxis.enabled: false
+            onActiveChanged: {
+                if (!active && translation.x > 64) {
+                    shellState.closeAllPopups()
+                }
+            }
+        }
+
         Rectangle {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -35,7 +53,6 @@ Window {
             anchors.margins: 16
             spacing: 12
 
-            // Header
             Row {
                 width: parent.width
                 spacing: 8
@@ -70,10 +87,32 @@ Window {
                 }
             }
 
+            // Explicit daemon conflict / D-Bus status banner when unavailable
+            Rectangle {
+                visible: !notificationService.serverActive && notificationService.lastError.length > 0
+                width: parent.width
+                implicitHeight: warnText.implicitHeight + 14
+                radius: Theme.radiusSm
+                color: "#26EF5350"
+                border.width: 1
+                border.color: Theme.danger
+
+                Text {
+                    id: warnText
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: notificationService.lastError
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                }
+            }
+
             // Do Not Disturb banner toggle
             Rectangle {
                 width: parent.width
-                height: 44
+                height: Theme.touchMode ? 48 : 44
                 radius: Theme.radiusMd
                 color: configService.doNotDisturb ? Theme.primarySoft : "#16FFFFFF"
                 border.width: 1
@@ -131,7 +170,7 @@ Window {
             Item {
                 visible: notificationService.history.length === 0
                 width: parent.width
-                height: parent.height - 190
+                height: Math.max(120, parent.height - y - 56)
 
                 Column {
                     anchors.centerIn: parent
@@ -158,7 +197,7 @@ Window {
             ListView {
                 visible: notificationService.history.length > 0
                 width: parent.width
-                height: parent.height - 190
+                height: Math.max(120, parent.height - y - 56)
                 clip: true
                 spacing: 8
                 model: notificationService.history
@@ -212,12 +251,12 @@ Window {
                             Text {
                                 text: "×"
                                 color: Theme.textMuted
-                                font.pixelSize: 14
+                                font.pixelSize: 16
                                 anchors.verticalCenter: parent.verticalCenter
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    anchors.margins: -4
+                                    anchors.margins: -8
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: notificationService.removeNotification(notifCard.modelData.id)
                                 }
@@ -232,6 +271,7 @@ Window {
                             font.pixelSize: Theme.fontSm
                             font.weight: Font.DemiBold
                             wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
                         }
 
                         Text {
@@ -255,7 +295,7 @@ Window {
                                     required property var modelData
                                     text: modelData.label || ""
                                     active: true
-                                    implicitHeight: 28
+                                    implicitHeight: 30
                                     onClicked: notificationService.invokeAction(notifCard.modelData.id, modelData.key)
                                 }
                             }
@@ -264,7 +304,7 @@ Window {
                 }
             }
 
-            // Quick Action Bar (bottom of Remix right drawer)
+            // Quick Action Bar
             Row {
                 width: parent.width
                 spacing: 6

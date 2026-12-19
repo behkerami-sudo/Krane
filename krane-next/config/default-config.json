@@ -1,0 +1,40 @@
+{
+  "pinnedApps": [
+    "pcmanfm-qt.desktop",
+    "qterminal.desktop",
+    "firefox.desktop",
+    "lxqt-config.desktop"
+  ],
+  "panelHeight": 52,
+  "showWindowLabels": true,
+  "use24HourClock": true,
+  "doNotDisturb": false,
+  "accentColor": "#2196F3",
+  "wallpaperPath": "",
+  "wallpaperFit": "crop",
+  "wallpaperDir": "",
+  "slideshowSeconds": 0,
+  "showWidgets": true,
+  "touchMode": true,
+  "animationsEnabled": true,
+  "autoRotate": false,
+  "rotation": "normal",
+  "keyboardCommand": "",
+  "widgets": {
+    "clock": {
+      "enabled": true,
+      "x": 0.035,
+      "y": 0.055
+    },
+    "sysmon": {
+      "enabled": true,
+      "x": 0.035,
+      "y": 0.25
+    },
+    "media": {
+      "enabled": true,
+      "x": 0.035,
+      "y": 0.44
+    }
+  }
+}

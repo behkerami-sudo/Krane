@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QFileSystemWatcher>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
-#include <QHash>
 
 namespace krane {
 
@@ -27,10 +29,12 @@ public:
     Q_INVOKABLE bool launchApp(const QString &desktopId);
     Q_INVOKABLE bool launchCommand(const QString &command);
     Q_INVOKABLE QString evaluateMath(const QString &expression) const;
+    Q_INVOKABLE bool copyToClipboard(const QString &text) const;
 
 signals:
     void appsChanged();
     void systemActionRequested(const QString &action);
+    void launchFailed(const QString &message);
 
 private:
     struct AppRecord {
@@ -39,6 +43,7 @@ private:
         QString genericName;
         QString comment;
         QString exec;
+        QString tryExec;
         QString icon;
         QString category;
         QString workingDir;
@@ -46,15 +51,20 @@ private:
         int launchCount = 0;
     };
 
-    static QString stripFieldCodes(const QString &execLine);
+    void setupWatcher(const QStringList &dirs);
+    static bool passesDesktopVisibility(const QString &onlyShowIn, const QString &notShowIn);
+    static bool passesTryExec(const QString &tryExec);
     static QString normalizeCategory(const QString &rawCategories);
     static QVariantMap toVariantMap(const AppRecord &rec);
     static int matchScore(const AppRecord &rec, const QString &queryLower);
 
     QList<AppRecord> m_records;
     QHash<QString, int> m_indexById;
+    QHash<QString, int> m_launchCounts;
     QVariantList m_apps;
     QStringList m_categories;
+    QFileSystemWatcher m_watcher;
+    QTimer m_rescanTimer;
 };
 
 } // namespace krane

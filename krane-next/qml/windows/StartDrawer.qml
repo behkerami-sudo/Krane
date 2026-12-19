@@ -9,17 +9,25 @@ Window {
     height: 560
     visible: shellState.launcherOpen
     color: "transparent"
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Popup
+    // Avoid Qt.Popup override-redirect grabs that can lock X11 touch input
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Next Start Drawer"
 
     property string searchQuery: ""
     property string selectedCategory: "All"
     property string confirmPowerAction: ""
 
+    onActiveChanged: {
+        if (!active && visible) {
+            shellState.closeAllPopups()
+        }
+    }
+
     onVisibleChanged: {
         if (visible) {
-            windowManager.configureOverlayWindow(drawer, true, true)
+            windowManager.configureOverlayWindow(drawer, true, true, "popup")
             confirmPowerAction = ""
+            requestActivate()
             searchInput.forceActiveFocus()
         } else {
             searchQuery = ""
@@ -29,6 +37,18 @@ Window {
     GlassCard {
         anchors.fill: parent
 
+        // Touch swipe-down gesture anywhere on drawer header to dismiss
+        DragHandler {
+            target: null
+            xAxis.enabled: false
+            yAxis.enabled: true
+            onActiveChanged: {
+                if (!active && translation.y > 70) {
+                    shellState.closeAllPopups()
+                }
+            }
+        }
+
         Column {
             anchors.fill: parent
             anchors.margins: 14
@@ -37,7 +57,7 @@ Window {
             // Search bar
             Rectangle {
                 width: parent.width
-                height: 40
+                height: Theme.touchMode ? 44 : 40
                 radius: Theme.radiusMd
                 color: "#22FFFFFF"
                 border.width: searchInput.activeFocus ? 1.5 : 1
@@ -88,12 +108,12 @@ Window {
                         visible: drawer.searchQuery.length > 0
                         text: "×"
                         color: Theme.textSecondary
-                        font.pixelSize: 16
+                        font.pixelSize: 18
                         anchors.verticalCenter: parent.verticalCenter
 
                         MouseArea {
                             anchors.fill: parent
-                            anchors.margins: -6
+                            anchors.margins: -8
                             cursorShape: Qt.PointingHandCursor
                             onClicked: drawer.searchQuery = ""
                         }
@@ -116,51 +136,61 @@ Window {
                     font.letterSpacing: 1
                 }
 
-                Row {
-                    spacing: 6
+                Flickable {
+                    width: parent.width
+                    height: 62
+                    contentWidth: pinRow.implicitWidth
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    Repeater {
-                        model: appIndex.pinnedAppEntries(configService.pinnedApps)
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: 64
-                            height: 60
-                            radius: Theme.radiusMd
-                            color: favMouse.containsMouse ? Theme.bgSurfaceHover : "#14FFFFFF"
+                    Row {
+                        id: pinRow
+                        spacing: 6
 
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 4
+                        Repeater {
+                            model: appIndex.pinnedAppEntries(configService.pinnedApps)
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 68
+                                height: 62
+                                radius: Theme.radiusMd
+                                color: favMouse.containsMouse ? Theme.bgSurfaceHover : "#14FFFFFF"
 
-                                AppIcon {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    iconName: modelData.icon || "application-x-executable"
-                                    size: 26
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    AppIcon {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        iconName: modelData.icon || "application-x-executable"
+                                        size: 26
+                                    }
+
+                                    Text {
+                                        width: 60
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: modelData.name || ""
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
-                                Text {
-                                    width: 58
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: modelData.name || ""
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            MouseArea {
-                                id: favMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: (mouse) => {
-                                    if (mouse.button === Qt.RightButton) {
-                                        configService.togglePin(modelData.desktopId)
-                                    } else {
-                                        appIndex.launchApp(modelData.desktopId)
-                                        shellState.closeAllPopups()
+                                MouseArea {
+                                    id: favMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPressAndHold: configService.togglePin(modelData.desktopId)
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            configService.togglePin(modelData.desktopId)
+                                        } else {
+                                            appIndex.launchApp(modelData.desktopId)
+                                            shellState.closeAllPopups()
+                                        }
                                     }
                                 }
                             }
@@ -172,9 +202,10 @@ Window {
             // Category filter strip
             Flickable {
                 width: parent.width
-                height: 28
+                height: Theme.touchMode ? 34 : 28
                 contentWidth: catRow.implicitWidth
                 clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
                 Row {
                     id: catRow
@@ -185,9 +216,9 @@ Window {
                         delegate: Rectangle {
                             required property string modelData
                             readonly property bool selected: drawer.selectedCategory === modelData
-                            height: 26
-                            width: catLabel.implicitWidth + 18
-                            radius: 13
+                            height: Theme.touchMode ? 32 : 26
+                            width: catLabel.implicitWidth + 20
+                            radius: height / 2
                             color: selected ? Theme.primary : (catMouse.containsMouse ? Theme.bgSurfaceHover : "#16FFFFFF")
 
                             Text {
@@ -216,9 +247,9 @@ Window {
             GridView {
                 id: appGrid
                 width: parent.width
-                height: parent.height - y - 50
+                height: Math.max(120, parent.height - y - 54)
                 cellWidth: Math.floor(width / 4)
-                cellHeight: 84
+                cellHeight: 88
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: appIndex.filterApps(drawer.searchQuery, drawer.selectedCategory)
@@ -238,28 +269,21 @@ Window {
                         radius: Theme.radiusMd
                         color: tileMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
 
-                        // Pin toggle badge on hover
-                        Rectangle {
-                            visible: tileMouse.containsMouse || configService.isPinned(modelData.desktopId)
-                            anchors.top: parent.top
-                            anchors.right: parent.right
-                            anchors.margins: 4
-                            width: 18
-                            height: 18
-                            radius: 9
-                            color: configService.isPinned(modelData.desktopId) ? Theme.primarySoft : "#33000000"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: configService.isPinned(modelData.desktopId) ? "★" : "☆"
-                                color: configService.isPinned(modelData.desktopId) ? Theme.primary : Theme.textSecondary
-                                font.pixelSize: 10
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: configService.togglePin(modelData.desktopId)
+                        // App launch MouseArea declared BEFORE pin badge so star click works!
+                        MouseArea {
+                            id: tileMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onPressAndHold: configService.togglePin(modelData.desktopId)
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.RightButton) {
+                                    configService.togglePin(modelData.desktopId)
+                                } else {
+                                    appIndex.launchApp(modelData.desktopId)
+                                    shellState.closeAllPopups()
+                                }
                             }
                         }
 
@@ -287,29 +311,39 @@ Window {
                             }
                         }
 
-                        MouseArea {
-                            id: tileMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.RightButton) {
-                                    configService.togglePin(modelData.desktopId)
-                                } else {
-                                    appIndex.launchApp(modelData.desktopId)
-                                    shellState.closeAllPopups()
-                                }
+                        // Pin toggle badge sits ABOVE tileMouse so taps actually pin/unpin
+                        Rectangle {
+                            visible: tileMouse.containsMouse || configService.isPinned(modelData.desktopId)
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 2
+                            width: Theme.touchMode ? 24 : 18
+                            height: Theme.touchMode ? 24 : 18
+                            radius: width / 2
+                            color: configService.isPinned(modelData.desktopId) ? Theme.primarySoft : "#44000000"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: configService.isPinned(modelData.desktopId) ? "★" : "☆"
+                                color: configService.isPinned(modelData.desktopId) ? Theme.primary : Theme.textSecondary
+                                font.pixelSize: Theme.touchMode ? 12 : 10
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: configService.togglePin(modelData.desktopId)
                             }
                         }
                     }
                 }
             }
 
-            // Footer: Session / LXQt Settings / Power actions with inline confirmation
+            // Footer: Session / LXQt Settings / Lock & Power actions with inline confirmation
             Rectangle {
                 width: parent.width
-                height: 44
+                height: 46
                 radius: Theme.radiusMd
                 color: "#16FFFFFF"
                 border.width: 1
@@ -318,9 +352,9 @@ Window {
                 Row {
                     visible: drawer.confirmPowerAction.length === 0
                     anchors.left: parent.left
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
+                    spacing: 4
 
                     ActionButton {
                         iconName: "preferences-system"
@@ -336,10 +370,18 @@ Window {
                 Row {
                     visible: drawer.confirmPowerAction.length === 0
                     anchors.right: parent.right
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
 
+                    ActionButton {
+                        iconName: "system-lock-screen"
+                        horizontalPadding: 8
+                        onClicked: {
+                            shellState.closeAllPopups()
+                            powerService.lockScreen()
+                        }
+                    }
                     ActionButton {
                         iconName: "system-log-out"
                         horizontalPadding: 8
@@ -363,7 +405,6 @@ Window {
                     }
                 }
 
-                // Inline power action confirmation bar
                 Row {
                     visible: drawer.confirmPowerAction.length > 0
                     anchors.fill: parent
@@ -373,7 +414,7 @@ Window {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 140
+                        width: parent.width - 148
                         text: "Confirm " + drawer.confirmPowerAction + "?"
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily

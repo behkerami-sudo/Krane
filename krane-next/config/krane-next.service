@@ -1,0 +1,17 @@
+[Unit]
+Description=Krane Next desktop shell (X11 / Openbox)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=DISPLAY
+
+[Service]
+Type=simple
+Environment=QT_QPA_PLATFORM=xcb
+Environment=QSG_RENDER_LOOP=basic
+Environment=QT_QUICK_CONTROLS_STYLE=Basic
+ExecStart=/usr/bin/krane-next
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

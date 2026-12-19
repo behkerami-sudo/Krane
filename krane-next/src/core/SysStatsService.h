@@ -9,6 +9,7 @@ namespace krane {
 class SysStatsService : public QObject {
     Q_OBJECT
 
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(double cpuUsage READ cpuUsage NOTIFY statsChanged)
     Q_PROPERTY(double memoryUsage READ memoryUsage NOTIFY statsChanged)
     Q_PROPERTY(double memoryUsedGiB READ memoryUsedGiB NOTIFY statsChanged)
@@ -18,6 +19,9 @@ class SysStatsService : public QObject {
 
 public:
     explicit SysStatsService(QObject *parent = nullptr);
+
+    bool active() const { return m_active; }
+    void setActive(bool active);
 
     double cpuUsage() const { return m_cpuUsage; }
     double memoryUsage() const { return m_memoryUsage; }
@@ -29,6 +33,7 @@ public:
     Q_INVOKABLE void sample();
 
 signals:
+    void activeChanged();
     void statsChanged();
 
 private:
@@ -36,10 +41,13 @@ private:
     void readMemory();
     void readTemperature();
     void readUptime();
+    void discoverThermalPath();
 
     QTimer m_timer;
+    bool m_active = true;
     qulonglong m_prevTotal = 0;
     qulonglong m_prevIdle = 0;
+    QString m_cpuThermalPath;
 
     double m_cpuUsage = 0.0;
     double m_memoryUsage = 0.0;

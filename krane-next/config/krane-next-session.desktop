@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Krane Next (Openbox)
+Comment=Lightweight touch-first Qt 6/QML desktop shell on Openbox (X11)
+Exec=/usr/share/krane-next/krane-next-session.sh
+TryExec=/usr/bin/krane-next
+Type=Application
+DesktopNames=LXQt;Openbox

@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 namespace krane {
@@ -17,6 +18,8 @@ class MprisService : public QObject {
     Q_PROPERTY(QString artist READ artist NOTIFY stateChanged)
     Q_PROPERTY(QString album READ album NOTIFY stateChanged)
     Q_PROPERTY(QString artUrl READ artUrl NOTIFY stateChanged)
+    Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY stateChanged)
+    Q_PROPERTY(bool canGoPrevious READ canGoPrevious NOTIFY stateChanged)
 
 public:
     explicit MprisService(QObject *parent = nullptr);
@@ -29,6 +32,8 @@ public:
     QString artist() const { return m_artist; }
     QString album() const { return m_album; }
     QString artUrl() const { return m_artUrl; }
+    bool canGoNext() const { return m_canGoNext; }
+    bool canGoPrevious() const { return m_canGoPrevious; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void playPause();
@@ -38,7 +43,13 @@ public:
 signals:
     void stateChanged();
 
+private slots:
+    void onNameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
+    void onMprisPropertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &invalidated);
+    void scheduleRefresh();
+
 private:
+    void subscribeSignals();
     void callPlayerMethod(const QString &method);
 
     QString m_activeService;
@@ -48,7 +59,9 @@ private:
     QString m_artist;
     QString m_album;
     QString m_artUrl;
-    QTimer m_pollTimer;
+    bool m_canGoNext = true;
+    bool m_canGoPrevious = true;
+    QTimer m_refreshTimer;
 };
 
 } // namespace krane

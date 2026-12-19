@@ -12,7 +12,7 @@ Rectangle {
     property int horizontalPadding: 10
     signal clicked()
 
-    implicitHeight: 34
+    implicitHeight: Theme.touchMode ? 38 : 34
     implicitWidth: contentRow.implicitWidth + horizontalPadding * 2
     radius: Theme.radiusSm
 
@@ -44,7 +44,7 @@ Rectangle {
             text: root.glyph
             color: root.danger ? Theme.danger : (root.active ? Theme.primary : Theme.textPrimary)
             font.family: Theme.fontFamily
-            font.pixelSize: root.iconSize - 2
+            font.pixelSize: Math.max(12, root.iconSize - 2)
             anchors.verticalCenter: parent.verticalCenter
         }
 

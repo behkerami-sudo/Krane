@@ -1,10 +1,10 @@
 # Maintainer: Krane Next Contributors
 pkgname=krane-next
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="Remix OS-inspired Qt 6/QML desktop shell for Arch Linux ARM (LXQt + Openbox)"
+pkgdesc="Lightweight touch-first Qt 6/QML desktop shell for Arch Linux ARM (LXQt 2 + Openbox)"
 arch=('aarch64' 'armv7h' 'x86_64')
-url="https://local/krane-next"
+url="https://github.com/behkerami-sudo/Krane"
 license=('MIT')
 depends=(
     'qt6-base'
@@ -18,21 +18,31 @@ depends=(
     'networkmanager'
     'bluez'
     'upower'
+    'xorg-xrandr'
+    'xorg-xinput'
+    'polkit'
     'noto-fonts'
     'hicolor-icon-theme'
 )
 makedepends=(
     'cmake'
     'ninja'
+    'gcc'
     'pkgconf'
 )
 optdepends=(
-    'openbox: X11 stacking window manager'
-    'lxqt-session: LXQt 2 session integration'
-    'pcmanfm-qt: file manager launched from desktop/menu'
-    'picom: optional X11 compositor for transparency and shadows'
-    'libdbusmenu-lxqt: rich DBusMenu context menus for tray icons'
-    'papirus-icon-theme: crisp desktop icon theme'
+    'openbox: X11 stacking window manager for standalone Krane Next session'
+    'lxqt-session: optional LXQt 2 session integration'
+    'lxqt-policykit: polkit authentication agent for NetworkManager and privileged actions'
+    'pcmanfm-qt: file manager launched from desktop and Start Drawer'
+    'qterminal: default terminal emulator launched from desktop menu'
+    'picom: optional X11 compositor (xrender recommended on MT8183)'
+    'onboard: preferred D-Bus on-screen keyboard for tablet mode'
+    'iio-sensor-proxy: accelerometer auto-rotation on Lenovo Chromebook Duet'
+    'papirus-icon-theme: recommended crisp desktop icon theme'
+    'xdg-utils: xdg-screensaver fallback for screen locking'
+    'i3lock: fallback X11 screen locker'
+    'qt6-tools: qmllint and diagnostic tooling'
 )
 source=()
 sha256sums=()
@@ -41,9 +51,12 @@ build() {
     cmake -S "${startdir}" -B "${srcdir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
-        -DKRANE_WITH_PIPEWIRE=ON \
-        -DKRANE_WITH_DBUSMENU=ON
+        -DKRANE_BUILD_TESTS=ON
     cmake --build "${srcdir}/build"
+}
+
+check() {
+    ctest --test-dir "${srcdir}/build" --output-on-failure
 }
 
 package() {

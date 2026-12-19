@@ -1,18 +1,18 @@
 # Krane Next
 
-A native **C++20 / Qt 6 / QML** desktop shell built for **Arch Linux ARM** running **LXQt 2 + Openbox (X11)**, modeled after the clean, productivity-first **Remix OS for PC** desktop experience.
+A lightweight, touch-first **C++20 / Qt 6 / QML** desktop shell built for **Arch Linux ARM (`aarch64`)** targeting the **Lenovo Chromebook Duet (Google Krane / MediaTek MT8183 / Mali-G72 / 4 GB RAM / 1200×1920)** running **Openbox + LXQt 2 (X11)** — with a Remix OS 2 + KDE Next-inspired interface.
 
-## Features
+> **Plasma 6 safety**: Krane Next is completely independent of KDE Plasma 6 and installs an isolated `Krane Next (Openbox)` XSession entry (`/usr/share/xsessions/krane-next.desktop`). Your existing Plasma 6 configuration and session remain untouched.
 
-- **Bottom Taskbar (`48px`)**: EWMH dock struts (`_NET_WM_STRUT_PARTIAL`) so maximized Openbox windows never overlap it, Start button, running window list with active indicator and minimize/focus toggle, workspace switcher, StatusNotifierItem system tray, status cluster, clock, and notification bell.
-- **Start Drawer & Command Palette**: Floating bottom-left app drawer indexed from XDG `.desktop` files with live search, pinned apps, categories, and inline power controls (`logind`). Centered Command Palette supports fuzzy app launch, quick math (`= 16 * 9`), and system actions (`wifi`, `bluetooth`, `mute`, `widgets`, `wallpaper`).
-- **Control Center**: Floating bottom-right quick settings card for Wi-Fi (NetworkManager), Bluetooth (BlueZ), PipeWire volume & microphone sliders, screen brightness (`logind` / `/sys/class/backlight`), and MPRIS media playback.
-- **Notification Center & OSD**: Full `org.freedesktop.Notifications` D-Bus server with floating toast cards, a right-edge slide-in Remix-style Notification & Action Center sidebar, Do Not Disturb mode, and auto-dismissing volume/brightness OSD pills.
-- **Desktop Layer & Widgets**: Full-bleed wallpaper surface (`_NET_WM_WINDOW_TYPE_DESKTOP`) with right-click context menu, slideshow timer, and draggable snap-to-grid Clock, System Monitor (`/proc` CPU/RAM/thermal), and Media widgets persisted to `~/.config/krane-next/config.json`.
-- **Single-Process Architecture**: One lightweight C++ daemon drives every QML window, sharing icons, D-Bus connections, and caches for low RAM usage on ARM boards.
+## Architecture
 
-## Arch Linux ARM Dependencies
+- Single-process C++20 daemon (`krane-next`) serving all QML windows over `QtQuick` (`QSG_RENDER_LOOP=basic` default on ARM X11).
+- Abstract `WindowBackend` interface (`src/core/WindowBackend.h`) decouples QML and services from `X11WindowManager` (EWMH/XCB), allowing a future Wayland backend (`wlr-layer-shell` / `ext-workspace`) without rewriting the shell.
+- Event-driven Linux integrations: NetworkManager D-Bus, BlueZ D-Bus, WirePlumber/PipeWire (`wpctl` with `pactl` fallback), UPower + `/sys/class/power_supply` fallback, `systemd-logind` + `/sys/class/backlight` fallback, `org.freedesktop.Notifications` 1.2, `org.kde.StatusNotifierWatcher` + `com.canonical.dbusmenu`, MPRIS2, `xrandr` + `xinput` + `iio-sensor-proxy` rotation, and `onboard` / fallback virtual keyboard integration.
 
+## Exact Arch Linux ARM Dependencies
+
+### Required runtime + build packages
 ```bash
 sudo pacman -S --needed \
     cmake ninja gcc pkgconf \
@@ -20,46 +20,57 @@ sudo pacman -S --needed \
     libxcb xcb-util-wm libx11 \
     pipewire wireplumber \
     networkmanager bluez upower \
-    openbox lxqt-session pcmanfm-qt \
+    xorg-xrandr xorg-xinput polkit \
     noto-fonts hicolor-icon-theme
 ```
 
-Optional packages:
-- `picom` — lightweight X11 compositor for translucent surfaces and shadows
-- `libdbusmenu-lxqt` — richer native DBusMenu context menus for tray icons
-- `papirus-icon-theme` — crisp desktop icons
+### Recommended optional packages
+```bash
+sudo pacman -S --needed \
+    openbox lxqt-session lxqt-policykit \
+    pcmanfm-qt qterminal picom \
+    onboard iio-sensor-proxy \
+    papirus-icon-theme xdg-utils i3lock qt6-tools
+```
 
 ## Build & Install
 
-### Using CMake + Ninja
-
+### CMake + Ninja
 ```bash
 cd krane-next
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DKRANE_BUILD_TESTS=ON
 cmake --build build
+ctest --test-dir build --output-on-failure
 sudo cmake --install build
 ```
 
-### Using `makepkg` (Arch package)
-
+### Arch Linux Package (`makepkg`)
 ```bash
 cd krane-next
 makepkg -si
 ```
 
-## LXQt + Openbox Session Setup
+### Optional `qmllint` validation (on Arch Linux ARM)
+```bash
+/usr/lib/qt6/bin/qmllint qml/Main.qml qml/*/*.qml
+```
 
-1. Disable conflicting stock LXQt autostart modules (`lxqt-panel`, `lxqt-notificationd`, and desktop icon handling in `lxqt-config-session`), or run:
+## Migration-Safe Installation & Testing
+
+1. **Test first in a nested X11 window (zero impact on Plasma 6)**:
    ```bash
-   /usr/share/krane-next/krane-next-autostart.sh
-   ```
-2. Add the keybindings from `config/openbox-rc-snippet.xml` to `~/.config/openbox/rc.xml` and run `openbox --reconfigure`.
-3. Optionally test inside a nested X11 display before replacing your main session:
-   ```bash
-   Xephyr :2 -screen 1280x720 -ac &
+   Xephyr :2 -screen 1200x1920 -ac &
    DISPLAY=:2 openbox &
-   DISPLAY=:2 ./build/krane-next
+   DISPLAY=:2 /usr/bin/krane-next
    ```
+   (Or `1920x1200` for landscape testing.)
+2. **Use the standalone session**: Log out of Plasma 6 and pick **`Krane Next (Openbox)`** from SDDM or LightDM. Plasma 6 stays installed and untouched.
+3. **Optional Openbox keybindings**: Merge entries from `/usr/share/krane-next/openbox-rc-snippet.xml` into `~/.config/openbox/rc.xml`, then run `openbox --reconfigure`.
+4. **Optional backlight fallback**: If `systemd-logind` brightness control is denied, add your user to the `video` group (`sudo usermod -aG video "$USER"`) and reboot/re-login. The installed udev rule `/usr/lib/udev/rules.d/90-krane-backlight.rules` handles group permissions.
+5. **Uninstall safely**:
+   - If installed via `makepkg`: `sudo pacman -R krane-next`
+   - If installed via `cmake --install`: `sudo xargs rm -f < build/install_manifest.txt`
+   - Optionally remove user config: `rm -rf ~/.config/krane-next`
 
 ## IPC Commands
 
@@ -70,14 +81,25 @@ krane-next --toggle-control-center
 krane-next --toggle-notifications
 krane-next --volume-up | --volume-down | --volume-mute
 krane-next --brightness-up | --brightness-down
+krane-next --rotate-next | --rotate-normal | --rotate-right | --rotate-inverted | --rotate-left
+krane-next --toggle-auto-rotate
+krane-next --toggle-keyboard
+krane-next --lock-screen
 krane-next --reload-config
 ```
 
 ## Configuration
 
-Settings persist atomically to `~/.config/krane-next/config.json`:
-- Pinned desktop IDs
-- Taskbar height and window labels toggle
-- Wallpaper path, fit mode, and slideshow directory/interval
-- Desktop widget visibility and normalized `(x, y)` coordinates
-- Do Not Disturb mode, 24-hour clock format, and accent color
+Stored atomically in `~/.config/krane-next/config.json` (template at `/usr/share/krane-next/default-config.json`):
+- `pinnedApps`, `panelHeight` (40–72), `showWindowLabels`, `use24HourClock`, `doNotDisturb`, `accentColor`
+- `touchMode`, `animationsEnabled`, `autoRotate`, `rotation`, `keyboardCommand`
+- `wallpaperPath`, `wallpaperFit` (`crop`/`fit`/`stretch`), `wallpaperDir`, `slideshowSeconds`
+- `showWidgets`, `widgets` (`clock`, `sysmon`, `media` enabled flags and normalized coordinates)
+
+## Known Limitations
+
+- **Native Qt 6 build verification**: The audit container lacked Qt 6, CMake, Ninja, and XCB headers, so native ARM64/x86_64 Qt 6 compilation, `qmllint`, D-Bus integration, and on-device MT8183 testing must be performed on Arch Linux ARM.
+- **NetworkManager saved-profile lookup**: `NetworkService::findSavedConnectionPath()` uses synchronous D-Bus calls only on the rare user-triggered path of reconnecting to a saved network with an empty password.
+- **Wayland**: This release targets X11 (`Openbox`). `WindowBackend` abstracts window operations for a future Wayland backend.
+- **Screen locking**: `PowerService::lockScreen()` invokes `loginctl lock-session`, falling back to `xdg-screensaver lock` or `i3lock`; you need a running locker (or `i3lock`) in standalone Openbox.
+- **DBusMenu depth**: `TrayService` currently renders top-level `com.canonical.dbusmenu` items (nested submenus are not expanded yet).

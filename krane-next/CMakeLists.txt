@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(krane-next
-    VERSION 0.1.0
-    DESCRIPTION "Remix OS-inspired Qt 6/QML desktop shell for Arch Linux ARM (LXQt + Openbox)"
+    VERSION 0.2.0
+    DESCRIPTION "Lightweight touch-first Qt 6/QML desktop shell for Arch Linux ARM (LXQt 2 + Openbox)"
     LANGUAGES CXX
 )
 
@@ -13,8 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-option(KRANE_WITH_PIPEWIRE "Build with direct libpipewire-0.3 audio backend" ON)
-option(KRANE_WITH_DBUSMENU "Build with libdbusmenu-lxqt tray menu support" ON)
+option(KRANE_BUILD_TESTS "Build unit tests" ON)
 
 find_package(Qt6 REQUIRED COMPONENTS
     Core
@@ -37,27 +36,11 @@ pkg_check_modules(XCB REQUIRED IMPORTED_TARGET
     xcb-icccm
 )
 
-if(KRANE_WITH_PIPEWIRE)
-    pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
-    if(PIPEWIRE_FOUND)
-        message(STATUS "Krane Next: PipeWire backend enabled (${PIPEWIRE_VERSION})")
-    else()
-        message(WARNING "Krane Next: libpipewire-0.3 not found; falling back to wpctl/pactl adapter")
-    endif()
-endif()
-
-if(KRANE_WITH_DBUSMENU)
-    pkg_check_modules(DBUSMENU_LXQT IMPORTED_TARGET dbusmenu-lxqt)
-    if(DBUSMENU_LXQT_FOUND)
-        message(STATUS "Krane Next: libdbusmenu-lxqt enabled (${DBUSMENU_LXQT_VERSION})")
-    else()
-        message(STATUS "Krane Next: libdbusmenu-lxqt not found; using direct D-Bus SNI ContextMenu/Activate fallback")
-    endif()
-endif()
-
 qt_add_executable(krane-next
     src/main.cpp
 
+    src/core/CoreUtils.h
+    src/core/WindowBackend.h
     src/core/ConfigService.h
     src/core/ConfigService.cpp
     src/core/ShellState.h
@@ -89,6 +72,10 @@ qt_add_executable(krane-next
     src/services/NetworkService.cpp
     src/services/BluetoothService.h
     src/services/BluetoothService.cpp
+    src/services/DisplayService.h
+    src/services/DisplayService.cpp
+    src/services/KeyboardService.h
+    src/services/KeyboardService.cpp
 )
 
 # Register QML files with flat resource aliases inside the KraneNext module
@@ -149,16 +136,6 @@ target_link_libraries(krane-next PRIVATE
     PkgConfig::XCB
 )
 
-if(PIPEWIRE_FOUND)
-    target_compile_definitions(krane-next PRIVATE KRANE_HAVE_PIPEWIRE=1)
-    target_link_libraries(krane-next PRIVATE PkgConfig::PIPEWIRE)
-endif()
-
-if(DBUSMENU_LXQT_FOUND)
-    target_compile_definitions(krane-next PRIVATE KRANE_HAVE_DBUSMENU_LXQT=1)
-    target_link_libraries(krane-next PRIVATE PkgConfig::DBUSMENU_LXQT)
-endif()
-
 target_compile_options(krane-next PRIVATE
     -Wall
     -Wextra
@@ -166,7 +143,12 @@ target_compile_options(krane-next PRIVATE
     -Wno-unused-parameter
 )
 
-# Install rules (Arch Linux ARM friendly paths)
+if(KRANE_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+# Install rules (Arch Linux ARM friendly paths, zero impact on KDE Plasma 6)
 include(GNUInstallDirs)
 
 install(TARGETS krane-next
@@ -177,12 +159,28 @@ install(FILES config/krane-next.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
 )
 
-install(PROGRAMS config/krane-next-autostart.sh
+install(FILES config/krane-next-session.desktop
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/xsessions
+    RENAME krane-next.desktop
+)
+
+install(PROGRAMS
+    config/krane-next-autostart.sh
+    config/krane-next-session.sh
     DESTINATION ${CMAKE_INSTALL_DATADIR}/krane-next
 )
 
 install(FILES
     config/openbox-rc-snippet.xml
     config/picom.conf
+    config/default-config.json
     DESTINATION ${CMAKE_INSTALL_DATADIR}/krane-next
+)
+
+install(FILES config/krane-next.service
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/user
+)
+
+install(FILES config/90-krane-backlight.rules
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/udev/rules.d
 )

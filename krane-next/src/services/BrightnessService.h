@@ -12,6 +12,7 @@ class BrightnessService : public QObject {
     Q_PROPERTY(bool available READ available NOTIFY stateChanged)
     Q_PROPERTY(int brightness READ brightness WRITE setBrightness NOTIFY stateChanged)
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY stateChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
 
 public:
     explicit BrightnessService(QObject *parent = nullptr);
@@ -19,6 +20,7 @@ public:
     bool available() const { return m_available; }
     int brightness() const { return m_brightness; }
     QString deviceName() const { return m_deviceName; }
+    QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setBrightness(int percent);
@@ -26,15 +28,18 @@ public:
 
 signals:
     void stateChanged();
+    void errorChanged();
     void osdRequested(const QString &icon, const QString &label, double normalized);
 
 private:
     bool discoverBacklight();
     bool writeBacklight(int percent);
+    void setError(const QString &msg);
 
     bool m_available = false;
     QString m_deviceName;
     QString m_devicePath;
+    QString m_lastError;
     int m_maxBrightness = 100;
     int m_brightness = 100;
     QTimer m_debounceTimer;

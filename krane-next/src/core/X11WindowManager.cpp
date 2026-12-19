@@ -5,6 +5,7 @@
 #include <QIcon>
 #include <QScreen>
 #include <QVariantMap>
+#include <cstdlib>
 #include <cstring>
 
 #include <X11/Xlib-xcb.h>
@@ -13,8 +14,18 @@
 namespace krane {
 
 X11WindowManager::X11WindowManager(QObject *parent)
-    : QObject(parent)
+    : WindowBackend(parent)
 {
+    m_refreshTimer.setSingleShot(true);
+    m_refreshTimer.setInterval(30);
+    connect(&m_refreshTimer, &QTimer::timeout, this, [this]() {
+        if (m_pendingWorkspaces) {
+            m_pendingWorkspaces = false;
+            updateWorkspaces();
+        }
+        updateWindowList();
+    });
+
     initXcb();
     if (m_conn) {
         QCoreApplication::instance()->installNativeEventFilter(this);
@@ -24,10 +35,26 @@ X11WindowManager::X11WindowManager(QObject *parent)
 
 X11WindowManager::~X11WindowManager()
 {
+    if (m_conn) {
+        QCoreApplication::instance()->removeNativeEventFilter(this);
+    }
     if (m_ewmhReady) {
         xcb_ewmh_connection_wipe(&m_ewmh);
         m_ewmhReady = false;
     }
+}
+
+void X11WindowManager::ensureWindowPropertyMask(xcb_window_t win)
+{
+    if (!m_conn || win == XCB_WINDOW_NONE) return;
+    // Preserve any existing event mask already set by Qt/XCB on this window
+    uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE;
+    const xcb_get_window_attributes_cookie_t cookie = xcb_get_window_attributes(m_conn, win);
+    if (auto *reply = xcb_get_window_attributes_reply(m_conn, cookie, nullptr)) {
+        mask |= reply->your_event_mask;
+        std::free(reply);
+    }
+    xcb_change_window_attributes(m_conn, win, XCB_CW_EVENT_MASK, &mask);
 }
 
 void X11WindowManager::initXcb()
@@ -62,24 +89,21 @@ void X11WindowManager::initXcb()
         m_ewmhReady = true;
     }
 
-    // Intern compositor selection atom (_NET_WM_CM_S<n>) and WM_CHANGE_STATE
     const QByteArray cmName = QByteArray("_NET_WM_CM_S") + QByteArray::number(defaultScreen);
-    xcb_intern_atom_cookie_t cmCookie = xcb_intern_atom(m_conn, 0, cmName.size(), cmName.constData());
+    xcb_intern_atom_cookie_t cmCookie = xcb_intern_atom(m_conn, 0, static_cast<uint16_t>(cmName.size()), cmName.constData());
     if (auto *reply = xcb_intern_atom_reply(m_conn, cmCookie, nullptr)) {
         m_cmAtom = reply->atom;
         std::free(reply);
     }
 
     static const char *changeStateName = "WM_CHANGE_STATE";
-    xcb_intern_atom_cookie_t csCookie = xcb_intern_atom(m_conn, 0, std::strlen(changeStateName), changeStateName);
+    xcb_intern_atom_cookie_t csCookie = xcb_intern_atom(m_conn, 0, static_cast<uint16_t>(std::strlen(changeStateName)), changeStateName);
     if (auto *reply = xcb_intern_atom_reply(m_conn, csCookie, nullptr)) {
         m_wmChangeStateAtom = reply->atom;
         std::free(reply);
     }
 
-    // Subscribe to property notifications on the root window for EWMH updates
-    const uint32_t values[] = {XCB_EVENT_MASK_PROPERTY_CHANGE};
-    xcb_change_window_attributes(m_conn, m_screen->root, XCB_CW_EVENT_MASK, values);
+    ensureWindowPropertyMask(m_screen->root);
     xcb_flush(m_conn);
 }
 
@@ -130,21 +154,22 @@ void X11WindowManager::configureDockWindow(QWindow *window, int bottomHeight)
 
 void X11WindowManager::updateDockStrut(QWindow *window, int bottomHeight)
 {
-    if (!m_ewmhReady || !window) return;
+    if (!m_ewmhReady || !m_screen || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
-    const QRect geom = screen ? screen->geometry() : QRect(0, 0, 1280, 720);
+    const QRect geom = screen ? screen->geometry() : QRect(0, 0, 1200, 1920);
     const qreal dpr = screen ? screen->devicePixelRatio() : 1.0;
 
-    const uint32_t strutHeight = static_cast<uint32_t>(qMax(0, qRound(bottomHeight * dpr)));
+    // EWMH bottom strut is measured from the bottom edge of the root window
+    const int rootHeight = static_cast<int>(m_screen->height_in_pixels);
+    const int screenBottomPx = qRound((geom.y() + geom.height()) * dpr);
+    const int offsetBelow = qMax(0, rootHeight - screenBottomPx);
+
+    const uint32_t strutHeight = static_cast<uint32_t>(qMax(0, offsetBelow + qRound(bottomHeight * dpr)));
     const uint32_t startX = static_cast<uint32_t>(qMax(0, qRound(geom.x() * dpr)));
     const uint32_t endX = static_cast<uint32_t>(qMax(0, qRound((geom.x() + geom.width() - 1) * dpr)));
 
-    // EWMH _NET_WM_STRUT_PARTIAL layout:
-    // 0:left, 1:right, 2:top, 3:bottom,
-    // 4:left_start_y, 5:left_end_y, 6:right_start_y, 7:right_end_y,
-    // 8:top_start_x, 9:top_end_x, 10:bottom_start_x, 11:bottom_end_x
     uint32_t partial[12] = {};
     partial[3] = strutHeight;
     partial[10] = startX;
@@ -193,12 +218,21 @@ void X11WindowManager::configureDesktopWindow(QWindow *window)
     xcb_flush(m_conn);
 }
 
-void X11WindowManager::configureOverlayWindow(QWindow *window, bool keepAbove, bool skipTaskbar)
+void X11WindowManager::configureOverlayWindow(QWindow *window, bool keepAbove, bool skipTaskbar, const QString &role)
 {
     if (!m_ewmhReady || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
-    setWindowType(win, m_ewmh._NET_WM_WINDOW_TYPE_DIALOG);
+    xcb_atom_t typeAtom = m_ewmh._NET_WM_WINDOW_TYPE_UTILITY;
+    if (role == QStringLiteral("notification") || role == QStringLiteral("osd")) {
+        typeAtom = m_ewmh._NET_WM_WINDOW_TYPE_NOTIFICATION;
+    } else if (role == QStringLiteral("dock") || role == QStringLiteral("sidebar")) {
+        typeAtom = m_ewmh._NET_WM_WINDOW_TYPE_DOCK;
+    } else if (role == QStringLiteral("dialog")) {
+        typeAtom = m_ewmh._NET_WM_WINDOW_TYPE_DIALOG;
+    }
+
+    setWindowType(win, typeAtom);
     setStickyAllDesktops(win);
 
     QList<xcb_atom_t> states = {m_ewmh._NET_WM_STATE_STICKY};
@@ -240,19 +274,20 @@ void X11WindowManager::activateOrMinimize(quint64 windowId)
     if (!m_ewmhReady || windowId == 0) return;
     const auto win = static_cast<xcb_window_t>(windowId);
 
-    if (m_activeWindowId == windowId && m_wmChangeStateAtom != XCB_ATOM_NONE) {
-        // Toggle to Iconic (minimized) if already active
+    bool isMinimized = false;
+    bool isUrgent = false;
+    isWindowHiddenOrSkipTaskbar(win, isMinimized, isUrgent);
+
+    if (!isMinimized && m_activeWindowId == windowId && m_wmChangeStateAtom != XCB_ATOM_NONE) {
         sendClientMessage(win, m_wmChangeStateAtom, XCB_ICCCM_WM_STATE_ICONIC);
         return;
     }
 
-    // Move to the window's desktop if different
     const int winDesktop = readWindowDesktop(win);
     if (winDesktop >= 0 && winDesktop != m_currentWorkspace) {
         switchWorkspace(winDesktop);
     }
 
-    // Source indication = 2 (pager / taskbar)
     sendClientMessage(win, m_ewmh._NET_ACTIVE_WINDOW, 2, XCB_CURRENT_TIME, static_cast<uint32_t>(m_activeWindowId));
 }
 
@@ -275,6 +310,16 @@ void X11WindowManager::cycleWorkspace(int delta)
     int next = (m_currentWorkspace + delta) % m_workspaceCount;
     if (next < 0) next += m_workspaceCount;
     switchWorkspace(next);
+}
+
+void X11WindowManager::scheduleRefresh(bool includeWorkspaces)
+{
+    if (includeWorkspaces) {
+        m_pendingWorkspaces = true;
+    }
+    if (!m_refreshTimer.isActive()) {
+        m_refreshTimer.start();
+    }
 }
 
 void X11WindowManager::refresh()
@@ -303,21 +348,15 @@ void X11WindowManager::updateCompositorState()
 void X11WindowManager::updateWorkspaces()
 {
     uint32_t count = 1;
-    xcb_ewmh_get_number_of_desktops_reply(
-        &m_ewmh,
-        xcb_ewmh_get_number_of_desktops(&m_ewmh, 0),
-        &count,
-        nullptr
-    );
+    if (!xcb_ewmh_get_number_of_desktops_reply(&m_ewmh, xcb_ewmh_get_number_of_desktops(&m_ewmh, 0), &count, nullptr)) {
+        count = static_cast<uint32_t>(qMax(1, m_workspaceCount));
+    }
     m_workspaceCount = qMax(1, static_cast<int>(count));
 
     uint32_t current = 0;
-    xcb_ewmh_get_current_desktop_reply(
-        &m_ewmh,
-        xcb_ewmh_get_current_desktop(&m_ewmh, 0),
-        &current,
-        nullptr
-    );
+    if (!xcb_ewmh_get_current_desktop_reply(&m_ewmh, xcb_ewmh_get_current_desktop(&m_ewmh, 0), &current, nullptr)) {
+        current = static_cast<uint32_t>(m_currentWorkspace);
+    }
     const int newCurrent = qBound(0, static_cast<int>(current), m_workspaceCount - 1);
     const bool currentChanged = (newCurrent != m_currentWorkspace);
     m_currentWorkspace = newCurrent;
@@ -328,9 +367,9 @@ void X11WindowManager::updateWorkspaces()
         const char *ptr = namesReply.strings;
         const char *end = namesReply.strings + namesReply.strings_len;
         while (ptr < end) {
-            const QString s = QString::fromUtf8(ptr);
-            names.append(s);
-            ptr += std::strlen(ptr) + 1;
+            const size_t len = ::strnlen(ptr, static_cast<size_t>(end - ptr));
+            names.append(QString::fromUtf8(ptr, static_cast<qsizetype>(len)));
+            ptr += len + 1;
         }
         xcb_ewmh_get_utf8_strings_reply_wipe(&namesReply);
     }
@@ -344,6 +383,7 @@ void X11WindowManager::updateWorkspaces()
             {QStringLiteral("index"), i},
             {QStringLiteral("name"), label},
             {QStringLiteral("active"), i == m_currentWorkspace},
+            {QStringLiteral("windowCount"), 0},
         });
     }
 
@@ -357,16 +397,12 @@ void X11WindowManager::updateWorkspaces()
 void X11WindowManager::updateWindowList()
 {
     xcb_window_t activeWin = XCB_WINDOW_NONE;
-    xcb_ewmh_get_active_window_reply(
-        &m_ewmh,
-        xcb_ewmh_get_active_window(&m_ewmh, 0),
-        &activeWin,
-        nullptr
-    );
-    const quint64 newActive = static_cast<quint64>(activeWin);
-    if (newActive != m_activeWindowId) {
-        m_activeWindowId = newActive;
-        emit activeWindowChanged();
+    if (xcb_ewmh_get_active_window_reply(&m_ewmh, xcb_ewmh_get_active_window(&m_ewmh, 0), &activeWin, nullptr)) {
+        const quint64 newActive = static_cast<quint64>(activeWin);
+        if (newActive != m_activeWindowId) {
+            m_activeWindowId = newActive;
+            emit activeWindowChanged();
+        }
     }
 
     xcb_ewmh_get_windows_reply_t listReply{};
@@ -384,8 +420,7 @@ void X11WindowManager::updateWindowList()
         seen.insert(win, true);
 
         if (!m_trackedWindows.contains(win)) {
-            const uint32_t mask[] = {XCB_EVENT_MASK_PROPERTY_CHANGE};
-            xcb_change_window_attributes(m_conn, win, XCB_CW_EVENT_MASK, mask);
+            ensureWindowPropertyMask(win);
             m_trackedWindows.insert(win, true);
         }
 
@@ -417,7 +452,6 @@ void X11WindowManager::updateWindowList()
 
     xcb_ewmh_get_windows_reply_wipe(&listReply);
 
-    // Prune closed windows from tracker
     for (auto it = m_trackedWindows.begin(); it != m_trackedWindows.end();) {
         if (!seen.contains(it.key())) {
             it = m_trackedWindows.erase(it);
@@ -426,16 +460,24 @@ void X11WindowManager::updateWindowList()
         }
     }
 
-    // Update occupied window count on workspaces
+    bool wsCountChanged = false;
     for (int i = 0; i < m_workspaces.size(); ++i) {
         QVariantMap ws = m_workspaces.at(i).toMap();
-        ws.insert(QStringLiteral("windowCount"), workspaceCounts.value(i, 0));
-        m_workspaces[i] = ws;
+        const int newCount = workspaceCounts.value(i, 0);
+        if (ws.value(QStringLiteral("windowCount")).toInt() != newCount) {
+            ws.insert(QStringLiteral("windowCount"), newCount);
+            m_workspaces[i] = ws;
+            wsCountChanged = true;
+        }
     }
 
-    m_windows = out;
-    emit workspacesChanged();
-    emit windowsChanged();
+    if (wsCountChanged) {
+        emit workspacesChanged();
+    }
+    if (out != m_windows) {
+        m_windows = out;
+        emit windowsChanged();
+    }
 }
 
 QString X11WindowManager::readWindowTitle(xcb_window_t win)
@@ -460,7 +502,12 @@ QString X11WindowManager::readWindowClass(xcb_window_t win)
 {
     xcb_icccm_get_wm_class_reply_t prop{};
     if (xcb_icccm_get_wm_class_reply(m_conn, xcb_icccm_get_wm_class(m_conn, win), &prop, nullptr)) {
-        const QString cls = QString::fromLocal8Bit(prop.class_name ? prop.class_name : prop.instance_name);
+        QString cls;
+        if (prop.class_name && prop.class_name[0] != '\0') {
+            cls = QString::fromLocal8Bit(prop.class_name);
+        } else if (prop.instance_name && prop.instance_name[0] != '\0') {
+            cls = QString::fromLocal8Bit(prop.instance_name);
+        }
         xcb_icccm_get_wm_class_reply_wipe(&prop);
         return cls;
     }
@@ -471,7 +518,7 @@ int X11WindowManager::readWindowDesktop(xcb_window_t win)
 {
     uint32_t desktop = 0;
     if (xcb_ewmh_get_wm_desktop_reply(&m_ewmh, xcb_ewmh_get_wm_desktop(&m_ewmh, win), &desktop, nullptr)) {
-        if (desktop == 0xFFFFFFFFu) return -1; // Sticky / all desktops
+        if (desktop == 0xFFFFFFFFu) return -1;
         return static_cast<int>(desktop);
     }
     return 0;
@@ -529,20 +576,20 @@ QString X11WindowManager::resolveIconNameForClass(const QString &wmClass) const
     const QString lower = wmClass.toLower();
     if (QIcon::hasThemeIcon(lower)) return lower;
 
-    // Common Arch Linux / LXQt WM_CLASS -> icon theme aliases
     if (lower.contains(QStringLiteral("terminal"))) return QStringLiteral("utilities-terminal");
     if (lower.contains(QStringLiteral("pcmanfm"))) return QStringLiteral("system-file-manager");
     if (lower.contains(QStringLiteral("firefox"))) return QStringLiteral("firefox");
     if (lower.contains(QStringLiteral("chromium"))) return QStringLiteral("chromium");
     if (lower.contains(QStringLiteral("code"))) return QStringLiteral("vscode");
     if (lower.contains(QStringLiteral("featherpad"))) return QStringLiteral("accessories-text-editor");
+    if (lower.contains(QStringLiteral("onboard"))) return QStringLiteral("input-keyboard");
 
     return lower;
 }
 
 bool X11WindowManager::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *)
 {
-    if (!m_ewmhReady || eventType != "xcb_generic_event_t" || !message) {
+    if (!m_ewmhReady || eventType != "xcb_generic_event_t" || !message || !m_screen) {
         return false;
     }
 
@@ -559,11 +606,10 @@ bool X11WindowManager::nativeEventFilter(const QByteArray &eventType, void *mess
         if (a == m_ewmh._NET_CURRENT_DESKTOP ||
             a == m_ewmh._NET_NUMBER_OF_DESKTOPS ||
             a == m_ewmh._NET_DESKTOP_NAMES) {
-            updateWorkspaces();
-            updateWindowList();
+            scheduleRefresh(true);
         } else if (a == m_ewmh._NET_CLIENT_LIST ||
                    a == m_ewmh._NET_ACTIVE_WINDOW) {
-            updateWindowList();
+            scheduleRefresh(false);
         } else if (a == m_cmAtom) {
             updateCompositorState();
         }
@@ -572,7 +618,7 @@ bool X11WindowManager::nativeEventFilter(const QByteArray &eventType, void *mess
             a == XCB_ATOM_WM_NAME ||
             a == m_ewmh._NET_WM_STATE ||
             a == m_ewmh._NET_WM_DESKTOP) {
-            updateWindowList();
+            scheduleRefresh(false);
         }
     }
 

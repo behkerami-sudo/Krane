@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Krane Next Engineering Audit",
+  "description": "Engineering audit, gap analysis, implemented fixes, Arch Linux ARM packaging, and validation report for Krane Next v0.2.0 (Lenovo Chromebook Duet / MT8183).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

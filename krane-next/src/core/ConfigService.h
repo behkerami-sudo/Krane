@@ -27,8 +27,16 @@ class ConfigService : public QObject {
     Q_PROPERTY(bool editWidgets READ editWidgets WRITE setEditWidgets NOTIFY editWidgetsChanged)
     Q_PROPERTY(QVariantMap widgetState READ widgetState NOTIFY widgetStateChanged)
 
+    Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
+    Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY animationsEnabledChanged)
+    Q_PROPERTY(bool autoRotate READ autoRotate WRITE setAutoRotate NOTIFY autoRotateChanged)
+    Q_PROPERTY(QString rotation READ rotation WRITE setRotation NOTIFY rotationChanged)
+    Q_PROPERTY(QString keyboardCommand READ keyboardCommand WRITE setKeyboardCommand NOTIFY keyboardCommandChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
+
 public:
     explicit ConfigService(QObject *parent = nullptr);
+    ~ConfigService() override;
 
     QString configFilePath() const;
 
@@ -70,13 +78,31 @@ public:
 
     QVariantMap widgetState() const { return m_widgetState; }
 
+    bool touchMode() const { return m_touchMode; }
+    void setTouchMode(bool enabled);
+
+    bool animationsEnabled() const { return m_animationsEnabled; }
+    void setAnimationsEnabled(bool enabled);
+
+    bool autoRotate() const { return m_autoRotate; }
+    void setAutoRotate(bool enabled);
+
+    QString rotation() const { return m_rotation; }
+    void setRotation(const QString &rot);
+
+    QString keyboardCommand() const { return m_keyboardCommand; }
+    void setKeyboardCommand(const QString &cmd);
+
+    QString lastError() const { return m_lastError; }
+
     Q_INVOKABLE void load();
-    Q_INVOKABLE void save() const;
+    Q_INVOKABLE bool save();
     Q_INVOKABLE void togglePin(const QString &desktopId);
     Q_INVOKABLE bool isPinned(const QString &desktopId) const;
     Q_INVOKABLE void setWidgetPosition(const QString &widgetId, double normX, double normY);
     Q_INVOKABLE void setWidgetEnabled(const QString &widgetId, bool enabled);
     Q_INVOKABLE QVariantMap widgetConfig(const QString &widgetId) const;
+    Q_INVOKABLE bool isWidgetEnabled(const QString &widgetId) const;
     Q_INVOKABLE void nextWallpaper();
     Q_INVOKABLE void cycleWallpaperFit();
 
@@ -94,15 +120,22 @@ signals:
     void showWidgetsChanged();
     void editWidgetsChanged();
     void widgetStateChanged();
+    void touchModeChanged();
+    void animationsEnabledChanged();
+    void autoRotateChanged();
+    void rotationChanged();
+    void keyboardCommandChanged();
+    void errorChanged();
 
 private:
     void ensureDefaultWidgets();
     void updateSlideshowTimer();
     void scheduleSave();
+    void setError(const QString &msg);
     QStringList scanWallpaperDirectory() const;
 
     QStringList m_pinnedApps;
-    int m_panelHeight = 48;
+    int m_panelHeight = 52;
     bool m_showWindowLabels = true;
     bool m_use24HourClock = true;
     bool m_doNotDisturb = false;
@@ -116,6 +149,15 @@ private:
     bool m_showWidgets = true;
     bool m_editWidgets = false;
     QVariantMap m_widgetState;
+
+    bool m_touchMode = true;
+    bool m_animationsEnabled = true;
+    bool m_autoRotate = false;
+    QString m_rotation = QStringLiteral("normal");
+    QString m_keyboardCommand;
+
+    QString m_lastError;
+    bool m_dirty = false;
 
     QTimer m_saveTimer;
     QTimer m_slideshowTimer;

@@ -13,11 +13,11 @@ Rectangle {
     signal toggled()
     signal expandClicked()
 
-    height: 58
+    height: Theme.touchMode ? 62 : 56
     radius: Theme.radiusMd
     color: {
         if (!available) return "#401E2530"
-        if (active) return mainMouse.containsMouse ? "#3399F3" : Theme.primary
+        if (active) return mainMouse.containsMouse ? Theme.primaryHover : Theme.primary
         return mainMouse.containsMouse ? Theme.bgSurfaceHover : "#99242C3A"
     }
     border.width: 1
@@ -30,13 +30,13 @@ Rectangle {
     Row {
         anchors.fill: parent
         anchors.leftMargin: 12
-        anchors.rightMargin: 8
+        anchors.rightMargin: 6
         spacing: 10
 
         Rectangle {
-            width: 32
-            height: 32
-            radius: 16
+            width: 34
+            height: 34
+            radius: 17
             anchors.verticalCenter: parent.verticalCenter
             color: root.active ? "#33FFFFFF" : "#22FFFFFF"
 
@@ -50,7 +50,7 @@ Rectangle {
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 32 - (root.expandable ? 38 : 12)
+            width: parent.width - 34 - (root.expandable ? 44 : 12)
             spacing: 1
 
             Text {
@@ -76,9 +76,9 @@ Rectangle {
 
         Rectangle {
             visible: root.expandable
-            width: 26
-            height: 26
-            radius: 13
+            width: Theme.touchMode ? 36 : 28
+            height: Theme.touchMode ? 44 : 32
+            radius: Theme.radiusSm
             anchors.verticalCenter: parent.verticalCenter
             color: expandMouse.containsMouse ? "#33FFFFFF" : "transparent"
 
@@ -86,7 +86,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: "›"
                 color: root.active ? "#FFFFFF" : Theme.textSecondary
-                font.pixelSize: 16
+                font.pixelSize: 18
                 font.weight: Font.Bold
             }
 
@@ -103,7 +103,7 @@ Rectangle {
     MouseArea {
         id: mainMouse
         anchors.fill: parent
-        anchors.rightMargin: root.expandable ? 34 : 0
+        anchors.rightMargin: root.expandable ? (Theme.touchMode ? 42 : 34) : 0
         enabled: root.available
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor

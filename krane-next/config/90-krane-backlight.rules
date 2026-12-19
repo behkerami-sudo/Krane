@@ -1,0 +1,4 @@
+# Allow members of the "video" group to adjust panel backlight brightness
+# on MediaTek MT8183 / Chromebook Duet when systemd-logind SetBrightness
+# is unavailable. Add your user with: sudo usermod -aG video "$USER"
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"

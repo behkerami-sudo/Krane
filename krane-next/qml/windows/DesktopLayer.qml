@@ -23,7 +23,6 @@ Window {
             GradientStop { position: 1.0; color: "#0D1B2A" }
         }
 
-        // Subtle geometric Remix horizon glow
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
@@ -51,15 +50,22 @@ Window {
         }
     }
 
-    // Click empty desktop to close open popups or open Remix context menu
+    // Click empty desktop to close popups; right-click or touch long-press opens desktop menu
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        pressAndHoldInterval: 550
+        onPressAndHold: (mouse) => {
+            shellState.closeAllPopups()
+            desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
+            desktopMenu.y = Math.max(8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
+            desktopMenu.open = true
+        }
         onClicked: (mouse) => {
             shellState.closeAllPopups()
             if (mouse.button === Qt.RightButton) {
-                desktopMenu.x = Math.min(mouse.x, desktop.width - desktopMenu.width - 12)
-                desktopMenu.y = Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12)
+                desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
+                desktopMenu.y = Math.max(8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
                 desktopMenu.open = true
             } else {
                 desktopMenu.open = false
@@ -74,7 +80,7 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 16
         width: editRow.implicitWidth + 24
-        height: 40
+        height: 44
         z: 50
 
         Row {
@@ -93,13 +99,13 @@ Window {
             ActionButton {
                 text: "Done"
                 active: true
-                implicitHeight: 28
+                implicitHeight: 30
                 onClicked: configService.editWidgets = false
             }
         }
     }
 
-    // Desktop Widgets Layer
+    // Desktop Widgets Layer (clamped safely across portrait <-> landscape rotations)
     Item {
         id: widgetLayer
         visible: configService.showWidgets
@@ -115,13 +121,13 @@ Window {
             id: clockWidget
             widgetId: "clock"
             visible: configService.widgetConfig("clock").enabled !== false
-            x: Math.round((configService.widgetConfig("clock").x || 0.035) * widgetLayer.width)
-            y: Math.round((configService.widgetConfig("clock").y || 0.055) * widgetLayer.height)
+            x: Math.max(0, Math.min(Math.max(0, widgetLayer.width - width), Math.round((configService.widgetConfig("clock").x || 0.035) * widgetLayer.width)))
+            y: Math.max(0, Math.min(Math.max(0, widgetLayer.height - height), Math.round((configService.widgetConfig("clock").y || 0.055) * widgetLayer.height)))
             editMode: configService.editWidgets
             onMovedTo: (px, py) => {
                 const sx = Math.round(px / widgetLayer.snapGrid) * widgetLayer.snapGrid
                 const sy = Math.round(py / widgetLayer.snapGrid) * widgetLayer.snapGrid
-                configService.setWidgetPosition("clock", sx / widgetLayer.width, sy / widgetLayer.height)
+                configService.setWidgetPosition("clock", sx / Math.max(1, widgetLayer.width), sy / Math.max(1, widgetLayer.height))
             }
         }
 
@@ -129,13 +135,13 @@ Window {
             id: sysmonWidget
             widgetId: "sysmon"
             visible: configService.widgetConfig("sysmon").enabled !== false
-            x: Math.round((configService.widgetConfig("sysmon").x || 0.035) * widgetLayer.width)
-            y: Math.round((configService.widgetConfig("sysmon").y || 0.25) * widgetLayer.height)
+            x: Math.max(0, Math.min(Math.max(0, widgetLayer.width - width), Math.round((configService.widgetConfig("sysmon").x || 0.035) * widgetLayer.width)))
+            y: Math.max(0, Math.min(Math.max(0, widgetLayer.height - height), Math.round((configService.widgetConfig("sysmon").y || 0.25) * widgetLayer.height)))
             editMode: configService.editWidgets
             onMovedTo: (px, py) => {
                 const sx = Math.round(px / widgetLayer.snapGrid) * widgetLayer.snapGrid
                 const sy = Math.round(py / widgetLayer.snapGrid) * widgetLayer.snapGrid
-                configService.setWidgetPosition("sysmon", sx / widgetLayer.width, sy / widgetLayer.height)
+                configService.setWidgetPosition("sysmon", sx / Math.max(1, widgetLayer.width), sy / Math.max(1, widgetLayer.height))
             }
         }
 
@@ -143,18 +149,18 @@ Window {
             id: mediaWidget
             widgetId: "media"
             visible: configService.widgetConfig("media").enabled !== false
-            x: Math.round((configService.widgetConfig("media").x || 0.035) * widgetLayer.width)
-            y: Math.round((configService.widgetConfig("media").y || 0.44) * widgetLayer.height)
+            x: Math.max(0, Math.min(Math.max(0, widgetLayer.width - width), Math.round((configService.widgetConfig("media").x || 0.035) * widgetLayer.width)))
+            y: Math.max(0, Math.min(Math.max(0, widgetLayer.height - height), Math.round((configService.widgetConfig("media").y || 0.44) * widgetLayer.height)))
             editMode: configService.editWidgets
             onMovedTo: (px, py) => {
                 const sx = Math.round(px / widgetLayer.snapGrid) * widgetLayer.snapGrid
                 const sy = Math.round(py / widgetLayer.snapGrid) * widgetLayer.snapGrid
-                configService.setWidgetPosition("media", sx / widgetLayer.width, sy / widgetLayer.height)
+                configService.setWidgetPosition("media", sx / Math.max(1, widgetLayer.width), sy / Math.max(1, widgetLayer.height))
             }
         }
     }
 
-    // Desktop Right-Click Menu
+    // Desktop Right-Click / Long-Press Menu
     ContextMenu {
         id: desktopMenu
         items: [
@@ -163,6 +169,8 @@ Window {
             { separator: true },
             { id: "toggle-widgets", label: configService.showWidgets ? "Hide Widgets" : "Show Widgets", icon: "preferences-desktop" },
             { id: "edit-widgets", label: configService.editWidgets ? "Finish Editing Widgets" : "Edit Widget Layout", icon: "transform-move" },
+            { id: "rotate-next", label: "Rotate Screen (" + displayService.rotation + ")", icon: "object-rotate-right", enabled: displayService.available },
+            { id: "toggle-keyboard", label: "On-Screen Keyboard", icon: "input-keyboard", enabled: keyboardService.available },
             { separator: true },
             { id: "open-terminal", label: "Open Terminal", icon: "utilities-terminal" },
             { id: "open-files", label: "Open File Manager", icon: "system-file-manager" },
@@ -175,7 +183,9 @@ Window {
             else if (actionId === "edit-widgets") {
                 configService.showWidgets = true
                 configService.editWidgets = !configService.editWidgets
-            } else if (actionId === "open-terminal") appIndex.launchCommand("qterminal")
+            } else if (actionId === "rotate-next") displayService.rotateNext()
+            else if (actionId === "toggle-keyboard") keyboardService.toggle()
+            else if (actionId === "open-terminal") appIndex.launchCommand("qterminal")
             else if (actionId === "open-files") appIndex.launchCommand("pcmanfm-qt")
             else if (actionId === "open-settings") appIndex.launchCommand("lxqt-config")
         }

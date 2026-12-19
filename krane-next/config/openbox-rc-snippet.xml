@@ -31,6 +31,31 @@
   </action>
 </keybind>
 
+<!-- Screen Rotation & Tablet Controls -->
+<keybind key="W-r">
+  <action name="Execute">
+    <command>krane-next --rotate-next</command>
+  </action>
+</keybind>
+
+<keybind key="W-S-r">
+  <action name="Execute">
+    <command>krane-next --toggle-auto-rotate</command>
+  </action>
+</keybind>
+
+<keybind key="W-k">
+  <action name="Execute">
+    <command>krane-next --toggle-keyboard</command>
+  </action>
+</keybind>
+
+<keybind key="W-l">
+  <action name="Execute">
+    <command>krane-next --lock-screen</command>
+  </action>
+</keybind>
+
 <!-- Audio Media Keys -->
 <keybind key="XF86AudioRaiseVolume">
   <action name="Execute">

@@ -14,18 +14,32 @@ Rectangle {
     border.width: editMode ? 2 : 1
     border.color: editMode ? Theme.primary : Theme.borderSubtle
 
-    property string timeStr: Qt.formatTime(new Date(), configService.use24HourClock ? "HH:mm" : "h:mm")
-    property string dateStr: Qt.formatDate(new Date(), "dddd, MMMM d")
+    property string timeStr: ""
+    property string dateStr: ""
+
+    function updateClock() {
+        const now = new Date()
+        root.timeStr = Qt.formatTime(now, configService.use24HourClock ? "HH:mm" : "h:mm AP")
+        root.dateStr = Qt.formatDate(now, "dddd, MMMM d")
+        // Align next tick precisely to minute boundary for low wakeups and zero lag
+        const msToNextMinute = Math.max(1000, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50)
+        clockTimer.interval = msToNextMinute
+        clockTimer.restart()
+    }
+
+    Component.onCompleted: updateClock()
+
+    Connections {
+        target: configService
+        function onUse24HourClockChanged() { root.updateClock() }
+    }
 
     Timer {
-        interval: 10000
-        repeat: true
-        running: true
-        onTriggered: {
-            const now = new Date()
-            root.timeStr = Qt.formatTime(now, configService.use24HourClock ? "HH:mm" : "h:mm")
-            root.dateStr = Qt.formatDate(now, "dddd, MMMM d")
-        }
+        id: clockTimer
+        interval: 60000
+        repeat: false
+        running: false
+        onTriggered: root.updateClock()
     }
 
     Column {

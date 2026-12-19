@@ -8,9 +8,29 @@
 
 namespace krane {
 
+QMutex IconProvider::s_mutex;
+QHash<QString, QPixmap> IconProvider::s_runtimePixmaps;
+
 IconProvider::IconProvider()
     : QQuickImageProvider(QQuickImageProvider::Pixmap)
 {
+}
+
+void IconProvider::registerPixmap(const QString &key, const QPixmap &pixmap)
+{
+    if (key.isEmpty() || pixmap.isNull()) return;
+    QMutexLocker lock(&s_mutex);
+    // Cap cached runtime tray pixmaps so memory stays bounded on 4 GB ARM devices
+    if (s_runtimePixmaps.size() > 64 && !s_runtimePixmaps.contains(key)) {
+        s_runtimePixmaps.erase(s_runtimePixmaps.begin());
+    }
+    s_runtimePixmaps.insert(key, pixmap);
+}
+
+void IconProvider::removePixmap(const QString &key)
+{
+    QMutexLocker lock(&s_mutex);
+    s_runtimePixmaps.remove(key);
 }
 
 QPixmap IconProvider::requestPixmap(const QString &id, QSize *size, const QSize &requestedSize)
@@ -21,6 +41,17 @@ QPixmap IconProvider::requestPixmap(const QString &id, QSize *size, const QSize 
     );
 
     const QString decoded = QUrl::fromPercentEncoding(id.toUtf8());
+
+    // Runtime-registered pixmap (e.g. "sni:<id>")
+    if (decoded.startsWith(QStringLiteral("sni:"))) {
+        QMutexLocker lock(&s_mutex);
+        const auto it = s_runtimePixmaps.constFind(decoded);
+        if (it != s_runtimePixmaps.constEnd() && !it->isNull()) {
+            const QPixmap scaled = it->scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            if (size) *size = scaled.size();
+            return scaled;
+        }
+    }
 
     // Direct filesystem icon path
     if (decoded.startsWith(QLatin1Char('/')) && QFileInfo::exists(decoded)) {

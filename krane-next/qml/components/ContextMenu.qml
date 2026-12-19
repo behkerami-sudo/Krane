@@ -8,7 +8,7 @@ GlassCard {
     signal itemTriggered(string actionId)
 
     visible: open
-    width: 220
+    width: 236
     implicitHeight: col.implicitHeight + 12
     z: 999
 
@@ -22,8 +22,9 @@ GlassCard {
             model: root.items
             delegate: Rectangle {
                 required property var modelData
+                readonly property bool isEnabled: modelData.enabled !== false
                 width: col.width
-                height: modelData.separator ? 9 : 34
+                height: modelData.separator ? 9 : (Theme.touchMode ? 40 : 34)
                 color: "transparent"
 
                 Rectangle {
@@ -41,7 +42,7 @@ GlassCard {
                     visible: !modelData.separator
                     anchors.fill: parent
                     radius: Theme.radiusSm
-                    color: rowMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
+                    color: (isEnabled && rowMouse.containsMouse) ? Theme.bgSurfaceHover : "transparent"
 
                     Row {
                         anchors.fill: parent
@@ -53,14 +54,16 @@ GlassCard {
                             visible: !!modelData.icon
                             iconName: modelData.icon || ""
                             size: 16
+                            opacity: isEnabled ? 1.0 : 0.45
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
                             text: modelData.label || ""
-                            color: modelData.danger ? Theme.danger : Theme.textPrimary
+                            color: !isEnabled ? Theme.textMuted : (modelData.danger ? Theme.danger : Theme.textPrimary)
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSm
+                            elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -68,8 +71,9 @@ GlassCard {
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
+                        enabled: isEnabled
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: isEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
                             root.open = false
                             root.itemTriggered(modelData.id || "")

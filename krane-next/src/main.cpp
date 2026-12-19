@@ -1,9 +1,11 @@
 #include <QCommandLineParser>
+#include <QDir>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
-#include <QIcon>
+#include <QTextStream>
 
 #include "core/AppIndexService.h"
 #include "core/ConfigService.h"
@@ -15,11 +17,42 @@
 #include "services/AudioService.h"
 #include "services/BluetoothService.h"
 #include "services/BrightnessService.h"
+#include "services/DisplayService.h"
+#include "services/KeyboardService.h"
 #include "services/MprisService.h"
 #include "services/NetworkService.h"
 #include "services/NotificationService.h"
 #include "services/PowerService.h"
 #include "services/TrayService.h"
+
+namespace {
+
+void configureFallbackIconTheme()
+{
+    QIcon::setFallbackThemeName(QStringLiteral("hicolor"));
+    if (!QIcon::themeName().isEmpty() && QIcon::themeName() != QStringLiteral("hicolor")) {
+        return;
+    }
+
+    static const QStringList preferred = {
+        QStringLiteral("Papirus-Dark"),
+        QStringLiteral("Papirus"),
+        QStringLiteral("breeze-dark"),
+        QStringLiteral("Adwaita"),
+        QStringLiteral("hicolor"),
+    };
+    const QStringList searchPaths = QIcon::themeSearchPaths();
+    for (const QString &theme : preferred) {
+        for (const QString &base : searchPaths) {
+            if (QDir(base + QLatin1Char('/') + theme).exists()) {
+                QIcon::setThemeName(theme);
+                return;
+            }
+        }
+    }
+}
+
+} // namespace
 
 int main(int argc, char *argv[])
 {
@@ -27,22 +60,24 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "xcb");
     }
+    // Use basic render loop on ARM/Mali-G72 X11 to lower RAM usage and prevent threaded GL crashes.
+    if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) {
+        qputenv("QSG_RENDER_LOOP", "basic");
+    }
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("krane-next"));
     app.setApplicationDisplayName(QStringLiteral("Krane Next"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationVersion(QStringLiteral("0.2.0"));
     app.setOrganizationName(QStringLiteral("Krane"));
     app.setQuitOnLastWindowClosed(false);
 
-    if (QIcon::themeName().isEmpty()) {
-        QIcon::setThemeName(QStringLiteral("Papirus-Dark"));
-    }
+    configureFallbackIconTheme();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Krane Next — Remix OS-inspired desktop shell for LXQt + Openbox"));
+    parser.setApplicationDescription(QStringLiteral("Krane Next — Touch-first Qt 6/QML desktop shell for Arch Linux ARM (LXQt + Openbox)"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -55,6 +90,14 @@ int main(int argc, char *argv[])
     const QCommandLineOption volMuteOpt(QStringLiteral("volume-mute"), QStringLiteral("Toggle audio mute"));
     const QCommandLineOption briUpOpt(QStringLiteral("brightness-up"), QStringLiteral("Increase brightness by 5%"));
     const QCommandLineOption briDownOpt(QStringLiteral("brightness-down"), QStringLiteral("Decrease brightness by 5%"));
+    const QCommandLineOption rotateNextOpt(QStringLiteral("rotate-next"), QStringLiteral("Cycle screen rotation"));
+    const QCommandLineOption rotateNormalOpt(QStringLiteral("rotate-normal"), QStringLiteral("Rotate screen to normal (0 deg)"));
+    const QCommandLineOption rotateLeftOpt(QStringLiteral("rotate-left"), QStringLiteral("Rotate screen left (270 deg)"));
+    const QCommandLineOption rotateRightOpt(QStringLiteral("rotate-right"), QStringLiteral("Rotate screen right (90 deg)"));
+    const QCommandLineOption rotateInvOpt(QStringLiteral("rotate-inverted"), QStringLiteral("Rotate screen inverted (180 deg)"));
+    const QCommandLineOption autoRotateOpt(QStringLiteral("toggle-auto-rotate"), QStringLiteral("Toggle accelerometer auto-rotate"));
+    const QCommandLineOption keyboardOpt(QStringLiteral("toggle-keyboard"), QStringLiteral("Toggle on-screen keyboard"));
+    const QCommandLineOption lockOpt(QStringLiteral("lock-screen"), QStringLiteral("Lock active session"));
     const QCommandLineOption reloadConfigOpt(QStringLiteral("reload-config"), QStringLiteral("Reload configuration file"));
 
     parser.addOptions({
@@ -67,35 +110,61 @@ int main(int argc, char *argv[])
         volMuteOpt,
         briUpOpt,
         briDownOpt,
+        rotateNextOpt,
+        rotateNormalOpt,
+        rotateLeftOpt,
+        rotateRightOpt,
+        rotateInvOpt,
+        autoRotateOpt,
+        keyboardOpt,
+        lockOpt,
         reloadConfigOpt,
     });
     parser.process(app);
 
-    // If launched with an IPC flag, forward to the running shell instance and exit.
-    auto forwardIfSet = [&](const QCommandLineOption &opt, const QString &cmd) -> bool {
-        if (parser.isSet(opt)) {
-            krane::IpcService::sendCommand(cmd);
-            return true;
-        }
-        return false;
+    const QList<QPair<QCommandLineOption, QString>> ipcMap = {
+        {toggleLauncherOpt, QStringLiteral("toggle-launcher")},
+        {togglePaletteOpt, QStringLiteral("toggle-palette")},
+        {toggleControlOpt, QStringLiteral("toggle-control-center")},
+        {toggleNotifsOpt, QStringLiteral("toggle-notifications")},
+        {volUpOpt, QStringLiteral("volume-up")},
+        {volDownOpt, QStringLiteral("volume-down")},
+        {volMuteOpt, QStringLiteral("volume-mute")},
+        {briUpOpt, QStringLiteral("brightness-up")},
+        {briDownOpt, QStringLiteral("brightness-down")},
+        {rotateNextOpt, QStringLiteral("rotate-next")},
+        {rotateNormalOpt, QStringLiteral("rotate-normal")},
+        {rotateLeftOpt, QStringLiteral("rotate-left")},
+        {rotateRightOpt, QStringLiteral("rotate-right")},
+        {rotateInvOpt, QStringLiteral("rotate-inverted")},
+        {autoRotateOpt, QStringLiteral("toggle-auto-rotate")},
+        {keyboardOpt, QStringLiteral("toggle-keyboard")},
+        {lockOpt, QStringLiteral("lock-screen")},
+        {reloadConfigOpt, QStringLiteral("reload-config")},
     };
-    if (forwardIfSet(toggleLauncherOpt, QStringLiteral("toggle-launcher")) ||
-        forwardIfSet(togglePaletteOpt, QStringLiteral("toggle-palette")) ||
-        forwardIfSet(toggleControlOpt, QStringLiteral("toggle-control-center")) ||
-        forwardIfSet(toggleNotifsOpt, QStringLiteral("toggle-notifications")) ||
-        forwardIfSet(volUpOpt, QStringLiteral("volume-up")) ||
-        forwardIfSet(volDownOpt, QStringLiteral("volume-down")) ||
-        forwardIfSet(volMuteOpt, QStringLiteral("volume-mute")) ||
-        forwardIfSet(briUpOpt, QStringLiteral("brightness-up")) ||
-        forwardIfSet(briDownOpt, QStringLiteral("brightness-down")) ||
-        forwardIfSet(reloadConfigOpt, QStringLiteral("reload-config"))) {
-        return 0;
+
+    for (const auto &entry : ipcMap) {
+        if (parser.isSet(entry.first)) {
+            if (!krane::IpcService::sendCommand(entry.second)) {
+                QTextStream err(stderr);
+                err << "krane-next: no running shell instance responded to --" << entry.second << '\n';
+                return 1;
+            }
+            return 0;
+        }
+    }
+
+    // Core single-instance IPC check before initializing heavy UI/D-Bus servers
+    krane::IpcService ipcService;
+    if (!ipcService.startServer()) {
+        QTextStream err(stderr);
+        err << "krane-next: " << ipcService.lastError() << '\n';
+        return 1;
     }
 
     // Core services (single unified daemon)
     krane::ConfigService configService;
     krane::ShellState shellState;
-    krane::IpcService ipcService;
     krane::X11WindowManager windowManager;
     krane::AppIndexService appIndex;
     krane::SysStatsService sysStats;
@@ -109,8 +178,18 @@ int main(int argc, char *argv[])
     krane::BrightnessService brightnessService;
     krane::NetworkService networkService;
     krane::BluetoothService bluetoothService;
+    krane::DisplayService displayService;
+    krane::KeyboardService keyboardService;
 
-    // Keep Do Not Disturb synchronized between persistent config and live daemon
+    // Sync SysStats polling strictly with System Monitor widget visibility
+    auto syncSysStatsActive = [&]() {
+        sysStats.setActive(configService.showWidgets() && configService.isWidgetEnabled(QStringLiteral("sysmon")));
+    };
+    syncSysStatsActive();
+    QObject::connect(&configService, &krane::ConfigService::showWidgetsChanged, &sysStats, syncSysStatsActive);
+    QObject::connect(&configService, &krane::ConfigService::widgetStateChanged, &sysStats, syncSysStatsActive);
+
+    // Sync Do Not Disturb between persistent config and live daemon
     notificationService.setDoNotDisturb(configService.doNotDisturb());
     QObject::connect(&configService, &krane::ConfigService::doNotDisturbChanged,
                      &notificationService, [&]() {
@@ -121,11 +200,69 @@ int main(int argc, char *argv[])
         configService.setDoNotDisturb(notificationService.doNotDisturb());
     });
 
-    // Forward hardware volume / brightness OSD events to ShellState
+    // Sync keyboard command & display auto-rotate preferences
+    keyboardService.setCustomCommand(configService.keyboardCommand());
+    QObject::connect(&configService, &krane::ConfigService::keyboardCommandChanged,
+                     &keyboardService, [&]() {
+        keyboardService.setCustomCommand(configService.keyboardCommand());
+    });
+    QObject::connect(&displayService, &krane::DisplayService::rotationChanged,
+                     &configService, [&](const QString &rot) {
+        configService.setRotation(rot);
+    });
+    QObject::connect(&configService, &krane::ConfigService::autoRotateChanged,
+                     &displayService, [&]() {
+        displayService.setAutoRotate(configService.autoRotate());
+    });
+    if (configService.autoRotate()) {
+        displayService.setAutoRotate(true);
+    }
+
+    // Forward hardware OSD events to ShellState
     QObject::connect(&audioService, &krane::AudioService::osdRequested,
                      &shellState, &krane::ShellState::showOsd);
     QObject::connect(&brightnessService, &krane::BrightnessService::osdRequested,
                      &shellState, &krane::ShellState::showOsd);
+    QObject::connect(&displayService, &krane::DisplayService::osdRequested,
+                     &shellState, &krane::ShellState::showOsd);
+
+    // Never silently ignore errors: surface critical failures via notification daemon
+    QObject::connect(&powerService, &krane::PowerService::actionFailed,
+                     &notificationService, [&](const QString &msg) {
+        notificationService.pushInternalNotification(QStringLiteral("Power"), QStringLiteral("Action Failed"), msg, QStringLiteral("dialog-error"));
+    });
+    QObject::connect(&powerService, &krane::PowerService::lowBatteryWarning,
+                     &notificationService, [&](int pct) {
+        notificationService.handleNotify(
+            QStringLiteral("Battery"), 0, QStringLiteral("battery-caution"),
+            QStringLiteral("Low Battery (%1%)").arg(pct),
+            pct <= 5 ? QStringLiteral("Connect charger immediately.") : QStringLiteral("Consider plugging in your charger."),
+            {}, {{QStringLiteral("urgency"), 2}}, 0
+        );
+    });
+    QObject::connect(&appIndex, &krane::AppIndexService::launchFailed,
+                     &notificationService, [&](const QString &msg) {
+        notificationService.pushInternalNotification(QStringLiteral("Launcher"), QStringLiteral("Launch Failed"), msg, QStringLiteral("dialog-error"));
+    });
+    QObject::connect(&configService, &krane::ConfigService::errorChanged,
+                     &notificationService, [&]() {
+        if (!configService.lastError().isEmpty()) {
+            notificationService.pushInternalNotification(QStringLiteral("Config"), QStringLiteral("Configuration Error"), configService.lastError(), QStringLiteral("dialog-warning"));
+        }
+    });
+    QObject::connect(&keyboardService, &krane::KeyboardService::errorChanged,
+                     &notificationService, [&]() {
+        if (!keyboardService.lastError().isEmpty()) {
+            notificationService.pushInternalNotification(QStringLiteral("Keyboard"), QStringLiteral("On-Screen Keyboard"), keyboardService.lastError(), QStringLiteral("input-keyboard"));
+        }
+    });
+    QObject::connect(&displayService, &krane::DisplayService::errorChanged,
+                     &notificationService, [&]() {
+        if (!displayService.lastError().isEmpty() &&
+            !displayService.lastError().startsWith(QStringLiteral("xrandr not found"))) {
+            notificationService.pushInternalNotification(QStringLiteral("Display"), QStringLiteral("Rotation Error"), displayService.lastError(), QStringLiteral("video-display"));
+        }
+    });
 
     // Wire IPC commands (from Openbox rc.xml keybindings or CLI invocations)
     QObject::connect(&ipcService, &krane::IpcService::commandReceived,
@@ -139,10 +276,18 @@ int main(int argc, char *argv[])
         else if (cmd == QStringLiteral("volume-mute")) audioService.toggleMute();
         else if (cmd == QStringLiteral("brightness-up")) brightnessService.changeBrightness(5);
         else if (cmd == QStringLiteral("brightness-down")) brightnessService.changeBrightness(-5);
+        else if (cmd == QStringLiteral("rotate-next")) displayService.rotateNext();
+        else if (cmd == QStringLiteral("rotate-normal")) displayService.setRotation(QStringLiteral("normal"));
+        else if (cmd == QStringLiteral("rotate-left")) displayService.setRotation(QStringLiteral("left"));
+        else if (cmd == QStringLiteral("rotate-right")) displayService.setRotation(QStringLiteral("right"));
+        else if (cmd == QStringLiteral("rotate-inverted")) displayService.setRotation(QStringLiteral("inverted"));
+        else if (cmd == QStringLiteral("toggle-auto-rotate")) {
+            displayService.toggleAutoRotate();
+            configService.setAutoRotate(displayService.autoRotate());
+        } else if (cmd == QStringLiteral("toggle-keyboard")) keyboardService.toggle();
+        else if (cmd == QStringLiteral("lock-screen")) powerService.lockScreen();
         else if (cmd == QStringLiteral("reload-config")) configService.load();
     });
-
-    ipcService.startServer();
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("icon"), new krane::IconProvider());
@@ -161,6 +306,8 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("brightnessService"), &brightnessService);
     ctx->setContextProperty(QStringLiteral("networkService"), &networkService);
     ctx->setContextProperty(QStringLiteral("bluetoothService"), &bluetoothService);
+    ctx->setContextProperty(QStringLiteral("displayService"), &displayService);
+    ctx->setContextProperty(QStringLiteral("keyboardService"), &keyboardService);
 
     QObject::connect(
         &engine,
