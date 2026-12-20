@@ -115,6 +115,10 @@ set(KRANE_QML_FILES
     qml/components/ProgramIconTile.qml
     qml/components/WindowTitleBar.qml
     qml/components/SystemUpdatePage.qml
+    qml/components/DotMatrixText.qml
+    qml/components/GlyphIcon.qml
+    qml/components/DotMatrixGlyph.qml
+    qml/components/RefTile.qml
     qml/windows/DesktopLayer.qml
     qml/windows/BottomPanel.qml
     qml/windows/StartDrawer.qml
@@ -132,6 +136,41 @@ set(KRANE_QML_FILES
     qml/widgets/QuickSettingsWidget.qml
     qml/widgets/MediaWidget.qml
     qml/widgets/WeatherWidget.qml
+    qml/widgets/WeatherHiLoCircleWidget.qml
+    qml/widgets/WeatherForecastWideWidget.qml
+    qml/widgets/WeatherDotCloudWidget.qml
+    qml/widgets/WeatherMiniClusterWidget.qml
+    qml/widgets/AnalogClockLightWidget.qml
+    qml/widgets/AnalogClockDarkWidget.qml
+    qml/widgets/VerticalDotClockWidget.qml
+    qml/widgets/DayTimezoneWidget.qml
+    qml/widgets/DateSerifWidget.qml
+    qml/widgets/CoordinatesWidget.qml
+    qml/widgets/StepsStreakWidget.qml
+    qml/widgets/ScreenTimeDotsWidget.qml
+    qml/widgets/ScreenTimeOverLimitWidget.qml
+    qml/widgets/AppLimitCounterWidget.qml
+    qml/widgets/WeeklyScreenTimeWidget.qml
+    qml/widgets/ActivityDotGridWidget.qml
+    qml/widgets/MusicDotWidget.qml
+    qml/widgets/AlbumArtWidget.qml
+    qml/widgets/PairDeviceWidget.qml
+    qml/widgets/EarbudsConnectWidget.qml
+    qml/widgets/FlightCardWidget.qml
+    qml/widgets/VoiceRecorderWidget.qml
+    qml/widgets/TimerCircleWidget.qml
+    qml/widgets/AutoRotateCircleWidget.qml
+    qml/widgets/CompassWidget.qml
+    qml/widgets/ScreenRecorderWidget.qml
+    qml/widgets/LocationAccessWidget.qml
+    qml/widgets/MicAccessWidget.qml
+    qml/widgets/AeroplaneCircleWidget.qml
+    qml/widgets/PowerProfileWidget.qml
+    qml/widgets/DotMascotWidget.qml
+    qml/widgets/DotBurstWidget.qml
+    qml/widgets/DotRingWidget.qml
+    qml/widgets/PhotoFrameWidget.qml
+    qml/widgets/QuickPillClusterWidget.qml
 )
 
 set(KRANE_WEATHER_SVGS
@@ -163,7 +202,6 @@ qt_add_qml_module(krane-next
     VERSION 1.0
     QML_FILES ${KRANE_QML_FILES}
     RESOURCES ${KRANE_WEATHER_SVGS}
-    NO_RESOURCE_TARGET_PATH
 )
 
 target_include_directories(krane-next PRIVATE

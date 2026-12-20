@@ -2,8 +2,8 @@ import QtQuick
 import KraneNext
 
 // Lightweight QML+SVG animated weather icon (zero WebEngine/HTML overhead on MT8183).
-// Uses Qt.resolvedUrl("weather/...") so resources resolve cleanly under both Qt 6.5+
-// QTP0001 (/qt/qml/) and legacy prefixes with NO_RESOURCE_TARGET_PATH.
+// Uses Qt.resolvedUrl("weather/...") so resources resolve cleanly under the standard
+// Qt 6.5+ QTP0001 (/qt/qml/KraneNext/) module path.
 // Supports all 10 weather conditions + static geometric QML fallback on load error.
 Item {
     id: root

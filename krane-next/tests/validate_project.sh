@@ -224,6 +224,7 @@ const expectedBindings = [
     "configService.addWidget(",
     "configService.widgetCatalog()",
     "configService.widgetList",
+    "configService.applyReferenceShowcaseLayout()",
     "configService.ambientAnimations",
     "windowManager.enforceShellStacking(",
     "fileManager.openInPcmanfm()",

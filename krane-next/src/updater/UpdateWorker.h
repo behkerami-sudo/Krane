@@ -48,6 +48,8 @@ private:
     };
 
     void runStep(Step step, const QString &program, const QStringList &args);
+    void processOutputChunk(const QByteArray &data, bool isStderr, bool flush = false);
+    static bool isErrorDiagnosticLine(const QString &line);
     void finishFailure(const QString &message, bool cancelled = false);
     bool verifyArchiveEntries(const QByteArray &tarListOutput, QString &errorOut) const;
     QString locateKraneSourceDir(const QString &extractDir) const;
@@ -64,7 +66,10 @@ private:
     QString m_buildDir;
     QString m_versionTag;
     QByteArray m_stdoutBuffer;
+    QByteArray m_stdoutLineBuf;
+    QByteArray m_stderrLineBuf;
     QString m_lastErrorLine;
+    QStringList m_errorSummaryLines;
 };
 
 } // namespace krane

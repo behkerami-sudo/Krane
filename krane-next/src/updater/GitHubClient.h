@@ -24,7 +24,8 @@ struct RemoteUpdateInfo {
 };
 
 // Secure, async GitHub API client strictly pinned to behkerami-sudo/Krane.
-// Prefers latest stable GitHub Release; falls back to main branch head commit.
+// Checks the latest commit on the main branch directly (no stale release shadowing or caching)
+// and downloads the exact commit tarball from codeload.github.com.
 class GitHubClient : public QObject {
     Q_OBJECT
 
@@ -33,6 +34,7 @@ public:
     static constexpr const char *kRepoName = "Krane";
     static constexpr const char *kRepoHtmlUrl = "https://github.com/behkerami-sudo/Krane";
     static constexpr const char *kApiBase = "https://api.github.com/repos/behkerami-sudo/Krane";
+    static constexpr const char *kCodeloadBase = "https://codeload.github.com/behkerami-sudo/Krane";
 
     explicit GitHubClient(QObject *parent = nullptr);
     ~GitHubClient() override;

@@ -1356,8 +1356,17 @@ Window {
                                     anchors.fill: parent
                                     anchors.leftMargin: 14
                                     anchors.rightMargin: 14
-                                    Text { text: "Show Desktop Widgets"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter }
-                                    SettingSwitch { checked: configService.showWidgets; onToggled: (v) => configService.showWidgets = v }
+                                    spacing: 10
+                                    Text { text: "Show Desktop Widgets"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: Math.max(120, parent.width - 260); anchors.verticalCenter: parent.verticalCenter }
+                                    ActionButton {
+                                        text: "Load Reference Grid"
+                                        active: true
+                                        implicitHeight: 34
+                                        horizontalPadding: 12
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onClicked: configService.applyReferenceShowcaseLayout()
+                                    }
+                                    SettingSwitch { anchors.verticalCenter: parent.verticalCenter; checked: configService.showWidgets; onToggled: (v) => configService.showWidgets = v }
                                 }
                             }
 
@@ -1437,14 +1446,15 @@ Window {
                                                 spacing: 8
 
                                                 SegmentedControl {
-                                                    width: 304
+                                                    width: 356
                                                     implicitHeight: 34
                                                     currentValue: wCard.curSize
                                                     options: [
                                                         { value: "small", label: "Small" },
-                                                        { value: "medium", label: "Medium" },
+                                                        { value: "medium", label: "Med" },
                                                         { value: "tall", label: "Tall" },
-                                                        { value: "large", label: "Large" }
+                                                        { value: "large", label: "Large" },
+                                                        { value: "wide", label: "Wide" }
                                                     ]
                                                     onSelected: (v) => configService.setWidgetSizePreset(wCard.modelData.id, v)
                                                 }

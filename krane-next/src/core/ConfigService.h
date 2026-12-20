@@ -285,6 +285,7 @@ public:
     Q_INVOKABLE void resetWindowDefaults();
     Q_INVOKABLE void resetAnimationDefaults();
     Q_INVOKABLE void resetWidgetLayout();
+    Q_INVOKABLE void applyReferenceShowcaseLayout();
 
 signals:
     void pinnedAppsChanged();

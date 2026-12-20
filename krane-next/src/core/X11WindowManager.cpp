@@ -59,7 +59,10 @@ void X11WindowManager::ensureWindowPropertyMask(xcb_window_t win)
 
 void X11WindowManager::initXcb()
 {
-    auto *x11App = QGuiApplication::nativeInterface<QNativeInterface::QX11Application>();
+    if (!qGuiApp) {
+        return;
+    }
+    auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
     if (!x11App) {
         return;
     }

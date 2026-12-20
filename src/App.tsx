@@ -26,6 +26,8 @@ import programsFlatDarkSnapshot from "./assets/images/krane_programs_flat_dark_1
 import bentoDesktopSnapshot from "./assets/images/krane_bento_desktop_v2_1797757843598.jpg";
 import filesWindowSnapshot from "./assets/images/krane_files_window_v2_1797757845096.jpg";
 import settingsPerfSnapshot from "./assets/images/krane_settings_perf_1797757825463.jpg";
+import osSettingsSnapshot from "./assets/images/krane_os_settings_1797774978533.jpg";
+import { RefDesktopSnapshot } from "./RefDesktopSnapshot";
 
 type SectionId = "snapshot" | "fixes" | "tests" | "build" | "install" | "limits";
 
@@ -305,27 +307,52 @@ const FIX_GROUPS: FixGroup[] = [
       },
     ],
   },
+  {
+    category: "Unified OS Visual Redesign & Full Reference Widget Suite",
+    items: [
+      {
+        target: "Theme.qml, SettingsWindow.qml, BottomPanel.qml & Openbox/LXQt themes",
+        summary:
+          "Unified floating centered rounded dock (94% width, 22px radius, panelVisibility: always), grouped Settings sidebar with 19-entry instant Search, one-tap Unified OS Theme Sync (applySystemTheme), Openbox Light/Dark themes + 12 custom 16x16 XBM button icons, Qt Light/Dark QSS, and LXQt theme pack with timestamped backups & --rollback.",
+      },
+      {
+        target: "DotMatrixText, DotMatrixGlyph, GlyphIcon & RefTile (new)",
+        summary:
+          "Lightweight native QML/Canvas primitives matching the Nothing-inspired reference aesthetic (5x7 dot-matrix bitmap text, stroke icons, dot-matrix glyphs, Qt 6.5-safe earbuds vector, flat circle/square/pill/wide/cluster tile containers) with zero blur shaders or idle repaint loops.",
+      },
+      {
+        target: "35 new native QML widgets under qml/widgets/ & ConfigService",
+        summary:
+          "Recreated all 51 distinct widget tiles covering all 54 cells of the 9x6 reference grid: weather circles & 6-day wide card, light/dark/vertical dot clocks, serif date, coordinates, steps/streak, screen time dot/over-limit/weekly charts, Spotify/MPRIS music & album cards, earbuds CONNECT, pair device, flight boarding card, REC, live stopwatch timer, compass, screen recorder, privacy circles, power gauge, dot mascot/emblems, 3 photo frames, and 14 toggle/pill clusters.",
+      },
+      {
+        target: "DesktopLayer.qml, SettingsWindow.qml & CoreUtils.h",
+        summary:
+          "Added 'wide' (4x2) size preset, multi-instance persistence for quick_cluster/photo_frame/location_access, full widgetCatalog() registration, and one-tap Load Reference Grid action in Settings -> Widgets and desktop context menu.",
+      },
+    ],
+  },
 ];
 
 const TEST_RESULTS = [
   {
     name: "Shell & PKGBUILD syntax (bash -n)",
-    detail: "krane-next-autostart.sh, krane-next-session.sh, apply-krane-theme.sh, PKGBUILD, validate_project.sh",
+    detail: "krane-next-autostart.sh, krane-next-session.sh, apply-krane-theme.sh, krane-update-helper, PKGBUILD, validate_project.sh",
     status: "PASS",
-    count: "5 / 5",
+    count: "6 / 6",
   },
   {
     name: "Static project integrity suite (Node.js)",
     detail:
-      "JSON schema (incl. ambientAnimations), XML balance, 94 CMake paths, 73 source/QML registrations & braces, Desktop Entry fields, 14 IPC flags, zero TODO/FIXME/Wayland deps, 17 context properties (incl. fileManager), Qt 6.5 QML audit (32 QML files)",
+      "JSON schema, XML balance, 147 CMake paths, 121 source/QML registrations & braces, Desktop Entry fields, 14 IPC flags, zero TODO/FIXME/Wayland deps, 18 context properties, 17 unified OS theme assets, Qt 6.5 QML audit (72 QML files, 0 real issues)",
     status: "PASS",
-    count: "12 / 12",
+    count: "13 / 13",
   },
   {
     name: "C++20 core logic unit tests (g++ 12.2.0)",
-    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests (including tall widget preset, ambientAnimations, colorMode, panel visibility, motion clamping/duration, and weather checks)",
+    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests (including 'wide' 4x2 & 'tall' widget presets, updater security checks, ambientAnimations, colorMode, panel visibility, motion clamping/duration, and weather checks)",
     status: "PASS",
-    count: "164 / 164",
+    count: "198 / 198",
   },
   {
     name: "Native Qt 6 CMake build & qmllint",
@@ -368,8 +395,12 @@ cmake --build build -j1
 ctest --test-dir build --output-on-failure
 sudo cmake --install build
 
-# Optional: apply unified KraneNext Openbox theme & Qt QSS (timestamped backup)
-/usr/share/krane-next/apply-krane-theme.sh`;
+# Sync unified Openbox/LXQt/Qt OS theme (timestamped backups, Plasma 6 untouched)
+bash /usr/share/krane-next/apply-krane-theme.sh --mode light
+# or dark:
+bash /usr/share/krane-next/apply-krane-theme.sh --mode dark
+# rollback if needed:
+bash /usr/share/krane-next/apply-krane-theme.sh --rollback`;
 
 const CMD_MAKEPKG = `cd krane-next
 makepkg -si`;
@@ -486,9 +517,9 @@ export default function App() {
           {/* Summary metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             {[
-              { label: "Source & QML Files", value: "73 registered" },
-              { label: "Static Checks", value: "17 / 17 passed" },
-              { label: "C++20 Unit Tests", value: "164 / 164 passed" },
+              { label: "Source & QML Files", value: "121 registered" },
+              { label: "Static Checks", value: "19 / 19 passed" },
+              { label: "C++20 Unit Tests", value: "198 / 198 passed" },
               { label: "Qt 6 Native Build", value: "Not run (no Qt 6)" },
             ].map((stat) => (
               <div
@@ -531,21 +562,77 @@ export default function App() {
           {active === "snapshot" && (
             <div className="space-y-5">
               <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-xs sm:text-sm text-sky-200 leading-relaxed">
-                Concept renders generated directly from <code className="text-sky-100">Theme.qml</code> and the layout of{" "}
-                <code className="text-sky-100">DesktopLayer.qml</code>, <code className="text-sky-100">FilesWindow.qml</code>,{" "}
-                <code className="text-sky-100">SettingsWindow.qml</code>, <code className="text-sky-100">CalendarWidget.qml</code>,{" "}
-                <code className="text-sky-100">BatteryWidget.qml</code>, <code className="text-sky-100">SystemMonitorWidget.qml</code>,{" "}
-                <code className="text-sky-100">WeatherWidget.qml</code>, and <code className="text-sky-100">BottomPanel.qml</code>{" "}
-                (not live screenshots captured on the Duet — exact spacing, colors, and controls follow the QML source).
+                Updated snapshot showcasing the recreated 9×6 Nothing-style native QML widget suite (<code className="text-sky-100">51</code> distinct tiles, <code className="text-sky-100">35</code> new widget files + <code className="text-sky-100">4</code> dot-matrix/glyph/tile primitives), the unified OS redesign, and the redesigned <code className="text-sky-100">SettingsWindow.qml</code>. Preview below mirrors the real QML source (not captured live on the Duet).
               </div>
 
-              {/* Latest v0.2.0 Bento / Files / Settings & Diagnostics Snapshots */}
+              {/* Latest — Interactive 9x6 Reference Widget Suite Preview */}
               <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
                   <span className="text-xs font-medium text-slate-200">
-                    Latest — Flat Material Bento Desktop &amp; Persistent Bottom Panel
+                    Latest — Recreated 9×6 Reference Widget Suite &amp; Floating Centered Dock
                   </span>
-                  <span className="text-[11px] font-mono text-emerald-400">New</span>
+                  <span className="text-[11px] font-mono text-emerald-400">Latest · Interactive</span>
+                </div>
+                <div className="p-3 sm:p-4 bg-[#101620]">
+                  <RefDesktopSnapshot />
+                </div>
+                <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                  Exact 9-column × 6-row grid loaded via <code className="text-slate-300">configService.applyReferenceShowcaseLayout()</code>: dot-matrix steps, screen time, over-limit, weekly dot chart, 6-day wide forecast, flight boarding pass, light/dark/vertical clocks, serif date, coordinates, compass, interactive stopwatch timer (click the <code className="text-slate-300">00:00:05</code> circle!), earbuds CONNECT, Spotify/MPRIS cards, photo frames, power gauge, mascot, and all 14 pill/circle toggle clusters above the floating centered rounded dock.
+                </figcaption>
+              </figure>
+
+              {/* Latest — Original Reference vs Redesigned Settings */}
+              <div className="grid lg:grid-cols-2 gap-5 items-start">
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Supplied Reference Image (Target Spec)
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">Reference</span>
+                  </div>
+                  <img
+                    src="/assets/aistudio/original-95be19bc9fa4a798928bafb135a8545f_447aaaf9.png"
+                    alt="Original supplied Nothing-inspired monochrome and crimson 9x6 widget reference sheet"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Side-by-side target reference used to implement all 35 new native QML widgets, dot-matrix glyphs, circular/pill/wide tile proportions, and exact <code className="text-slate-300">#FFFFFF</code> / <code className="text-slate-300">#1B1B1D</code> / <code className="text-slate-300">#D71921</code> palette.
+                  </figcaption>
+                </figure>
+
+                <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-200">
+                      Latest — Redesigned Krane Settings &amp; Unified OS Sync
+                    </span>
+                    <span className="text-[11px] font-mono text-emerald-400">New</span>
+                  </div>
+                  <img
+                    src={osSettingsSnapshot}
+                    alt="Redesigned Krane Next Settings window with instant Search Settings bar, grouped navigation sidebar, Load Reference Grid button, Wide size preset, and Unified OS Theme Sync card"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-auto block"
+                  />
+                  <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                    Concept render of the unified Settings redesign: grouped sidebar (<code className="text-slate-300">Personalization</code>, <code className="text-slate-300">Desktop &amp; Windows</code>, <code className="text-slate-300">System</code>), instant Search, one-tap <code className="text-slate-300">Load Reference Grid</code>, <code className="text-slate-300">Small | Med | Tall | Large | Wide</code> preset bar, and <code className="text-slate-300">Sync Light / Dark</code> theme sync.
+                  </figcaption>
+                </figure>
+              </div>
+
+              <div className="pt-2 space-y-4">
+                <div className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
+                  Previous v0.2.0 Bento Desktop, Files &amp; Diagnostics Previews
+                </div>
+              </div>
+
+              {/* Previous v0.2.0 Bento / Files / Settings & Diagnostics Snapshots */}
+              <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-200">
+                    Previous — Flat Material Bento Desktop &amp; Persistent Bottom Panel
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">v0.2.0</span>
                 </div>
                 <img
                   src={bentoDesktopSnapshot}

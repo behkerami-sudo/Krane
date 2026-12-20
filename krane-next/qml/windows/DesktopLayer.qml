@@ -119,6 +119,13 @@ Window {
             }
 
             ActionButton {
+                text: "Reference Grid"
+                implicitHeight: 34
+                horizontalPadding: 12
+                onClicked: configService.applyReferenceShowcaseLayout()
+            }
+
+            ActionButton {
                 text: "Reset Grid"
                 implicitHeight: 34
                 horizontalPadding: 12
@@ -172,6 +179,41 @@ Window {
             if (type === "battery") return batteryComp
             if (type === "quick") return quickComp
             if (type === "media") return mediaComp
+            if (type === "weather_hilo") return weatherHiLoComp
+            if (type === "weather_forecast_wide") return weatherForecastWideComp
+            if (type === "weather_dot_cloud") return weatherDotCloudComp
+            if (type === "weather_mini_cluster") return weatherMiniClusterComp
+            if (type === "analog_clock_light") return analogClockLightComp
+            if (type === "analog_clock_dark") return analogClockDarkComp
+            if (type === "vertical_dot_clock") return verticalDotClockComp
+            if (type === "day_timezone") return dayTimezoneComp
+            if (type === "date_serif") return dateSerifComp
+            if (type === "coordinates") return coordinatesComp
+            if (type === "steps_streak") return stepsStreakComp
+            if (type === "screentime_dots") return screentimeDotsComp
+            if (type === "screentime_overlimit") return screentimeOverlimitComp
+            if (type === "app_limit_counter") return appLimitCounterComp
+            if (type === "weekly_screentime") return weeklyScreentimeComp
+            if (type === "activity_dot_grid") return activityDotGridComp
+            if (type === "music_dot") return musicDotComp
+            if (type === "album_art") return albumArtComp
+            if (type === "pair_device") return pairDeviceComp
+            if (type === "earbuds_connect") return earbudsConnectComp
+            if (type === "flight_card") return flightCardComp
+            if (type === "voice_recorder") return voiceRecorderComp
+            if (type === "timer_circle") return timerCircleComp
+            if (type === "auto_rotate_circle") return autoRotateCircleComp
+            if (type === "compass") return compassComp
+            if (type === "screen_recorder") return screenRecorderComp
+            if (type === "location_access") return locationAccessComp
+            if (type === "mic_access") return micAccessComp
+            if (type === "aeroplane_circle") return aeroplaneCircleComp
+            if (type === "power_profile") return powerProfileComp
+            if (type === "dot_mascot") return dotMascotComp
+            if (type === "dot_burst") return dotBurstComp
+            if (type === "dot_ring") return dotRingComp
+            if (type === "photo_frame") return photoFrameComp
+            if (type === "quick_cluster") return quickClusterComp
             return null
         }
 
@@ -182,6 +224,41 @@ Window {
         Component { id: batteryComp; BatteryWidget {} }
         Component { id: quickComp; QuickSettingsWidget {} }
         Component { id: mediaComp; MediaWidget {} }
+        Component { id: weatherHiLoComp; WeatherHiLoCircleWidget {} }
+        Component { id: weatherForecastWideComp; WeatherForecastWideWidget {} }
+        Component { id: weatherDotCloudComp; WeatherDotCloudWidget {} }
+        Component { id: weatherMiniClusterComp; WeatherMiniClusterWidget {} }
+        Component { id: analogClockLightComp; AnalogClockLightWidget {} }
+        Component { id: analogClockDarkComp; AnalogClockDarkWidget {} }
+        Component { id: verticalDotClockComp; VerticalDotClockWidget {} }
+        Component { id: dayTimezoneComp; DayTimezoneWidget {} }
+        Component { id: dateSerifComp; DateSerifWidget {} }
+        Component { id: coordinatesComp; CoordinatesWidget {} }
+        Component { id: stepsStreakComp; StepsStreakWidget {} }
+        Component { id: screentimeDotsComp; ScreenTimeDotsWidget {} }
+        Component { id: screentimeOverlimitComp; ScreenTimeOverLimitWidget {} }
+        Component { id: appLimitCounterComp; AppLimitCounterWidget {} }
+        Component { id: weeklyScreentimeComp; WeeklyScreenTimeWidget {} }
+        Component { id: activityDotGridComp; ActivityDotGridWidget {} }
+        Component { id: musicDotComp; MusicDotWidget {} }
+        Component { id: albumArtComp; AlbumArtWidget {} }
+        Component { id: pairDeviceComp; PairDeviceWidget {} }
+        Component { id: earbudsConnectComp; EarbudsConnectWidget {} }
+        Component { id: flightCardComp; FlightCardWidget {} }
+        Component { id: voiceRecorderComp; VoiceRecorderWidget {} }
+        Component { id: timerCircleComp; TimerCircleWidget {} }
+        Component { id: autoRotateCircleComp; AutoRotateCircleWidget {} }
+        Component { id: compassComp; CompassWidget {} }
+        Component { id: screenRecorderComp; ScreenRecorderWidget {} }
+        Component { id: locationAccessComp; LocationAccessWidget {} }
+        Component { id: micAccessComp; MicAccessWidget {} }
+        Component { id: aeroplaneCircleComp; AeroplaneCircleWidget {} }
+        Component { id: powerProfileComp; PowerProfileWidget {} }
+        Component { id: dotMascotComp; DotMascotWidget {} }
+        Component { id: dotBurstComp; DotBurstWidget {} }
+        Component { id: dotRingComp; DotRingWidget {} }
+        Component { id: photoFrameComp; PhotoFrameWidget {} }
+        Component { id: quickClusterComp; QuickPillClusterWidget {} }
 
         Repeater {
             id: widgetRepeater
@@ -214,6 +291,16 @@ Window {
                     if (instType === "clock" && modelData.use24h !== undefined) {
                         item.has24Override = true
                         item.use24Override = !!modelData.use24h
+                    }
+                    if (instType === "quick_cluster" && modelData.preset !== undefined) {
+                        item.preset = String(modelData.preset)
+                    }
+                    if (instType === "photo_frame") {
+                        if (modelData.variant !== undefined) item.variant = Number(modelData.variant)
+                        if (modelData.imagePath !== undefined) item.imagePath = String(modelData.imagePath)
+                    }
+                    if (instType === "location_access" && modelData.blocked !== undefined) {
+                        item.blocked = !!modelData.blocked
                     }
                     if (modelData.w && modelData.h) {
                         item.width = Math.max(Theme.widgetMinWidth, Math.min(Theme.widgetMaxWidth, modelData.w))
@@ -258,6 +345,7 @@ Window {
         id: desktopMenu
         items: [
             { id: "manage-widgets", label: "Manage & Add Widgets", icon: "list-add" },
+            { id: "load-ref-grid", label: "Load All Reference Widgets", icon: "view-grid" },
             { id: "edit-widgets", label: configService.editWidgets ? "Finish Editing Widgets" : "Edit Widget Layout", icon: "transform-move" },
             { id: "toggle-widgets", label: configService.showWidgets ? "Hide Widgets" : "Show Widgets", icon: "preferences-desktop" },
             { id: "reset-widgets", label: "Reset Widget Grid", icon: "view-refresh" },
@@ -275,6 +363,7 @@ Window {
         ]
         onItemTriggered: (actionId) => {
             if (actionId === "manage-widgets") shellState.openSettings("widgets")
+            else if (actionId === "load-ref-grid") configService.applyReferenceShowcaseLayout()
             else if (actionId === "next-wallpaper") configService.nextWallpaper()
             else if (actionId === "cycle-fit") configService.cycleWallpaperFit()
             else if (actionId === "toggle-widgets") configService.showWidgets = !configService.showWidgets

@@ -134,7 +134,13 @@ void ConfigService::ensureDefaultWidgets()
         return;
     }
 
-    // Backfill type/size/order metadata and deduplicate legacy duplicate keys (e.g. clock-2)
+    // Backfill type/size/order metadata and deduplicate legacy single-instance keys (e.g. clock-2).
+    // Multi-instance reference types (quick_cluster, photo_frame, location_access) keep their unique keys.
+    static const QSet<QString> multiInstanceTypes = {
+        QStringLiteral("quick_cluster"),
+        QStringLiteral("photo_frame"),
+        QStringLiteral("location_access"),
+    };
     QVariantMap deduped;
     QSet<QString> seenTypes;
     QStringList keys = m_widgetState.keys();
@@ -152,8 +158,9 @@ void ConfigService::ensureDefaultWidgets()
             const int dashIdx = key.indexOf(QLatin1Char('-'));
             type = dashIdx > 0 ? key.left(dashIdx) : key;
         }
-        if (seenTypes.contains(type)) {
-            continue; // Prevent duplicate widget instances across upgrades
+        const bool isMulti = multiInstanceTypes.contains(type);
+        if (!isMulti && seenTypes.contains(type)) {
+            continue; // Prevent duplicate single-instance widgets across upgrades
         }
         seenTypes.insert(type);
         entry.insert(QStringLiteral("type"), type);
@@ -165,7 +172,7 @@ void ConfigService::ensureDefaultWidgets()
                              : QStringLiteral("medium"));
         }
         entry.insert(QStringLiteral("order"), nextOrder++);
-        deduped.insert(type, entry); // Canonical key == type prevents duplicate keys
+        deduped.insert(isMulti ? key : type, entry);
     }
     m_widgetState = deduped;
 }
@@ -1320,58 +1327,175 @@ void ConfigService::resetWidgetLayout()
     save();
 }
 
+void ConfigService::applyReferenceShowcaseLayout()
+{
+    // Exact 9-column x 6-row layout mirroring the supplied reference sheet.
+    // Normalized coordinates target 1920x1200 (~1114px height above floating dock)
+    // using 156px standard square/circle tiles, 328x156 wide cards, and 16px gaps.
+    m_widgetState.clear();
+    int order = 0;
+    auto put = [&](const QString &id, const QString &type, const QString &size, int col, int row,
+                   QVariantMap extra = {}) {
+        const double x0 = 0.089;
+        const double dx = 0.090;
+        const double y0 = 0.036;
+        const double dy = 0.156;
+        QVariantMap m = std::move(extra);
+        m.insert(QStringLiteral("type"), type);
+        m.insert(QStringLiteral("enabled"), true);
+        m.insert(QStringLiteral("size"), size);
+        m.insert(QStringLiteral("order"), order++);
+        m.insert(QStringLiteral("x"), qBound(0.0, x0 + col * dx, 0.90));
+        m.insert(QStringLiteral("y"), qBound(0.0, y0 + row * dy, 0.86));
+        m_widgetState.insert(id, m);
+    };
+
+    // Row 0 (A1-I1)
+    put(QStringLiteral("weather_hilo"), QStringLiteral("weather_hilo"), QStringLiteral("small"), 0, 0);
+    put(QStringLiteral("cluster_power_data"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 1, 0,
+        {{QStringLiteral("preset"), QStringLiteral("power_data")}});
+    put(QStringLiteral("steps_streak"), QStringLiteral("steps_streak"), QStringLiteral("small"), 2, 0);
+    put(QStringLiteral("screentime_dots"), QStringLiteral("screentime_dots"), QStringLiteral("small"), 3, 0);
+    put(QStringLiteral("music_dot"), QStringLiteral("music_dot"), QStringLiteral("small"), 4, 0);
+    put(QStringLiteral("coordinates"), QStringLiteral("coordinates"), QStringLiteral("small"), 5, 0);
+    put(QStringLiteral("analog_clock_light"), QStringLiteral("analog_clock_light"), QStringLiteral("small"), 6, 0);
+    put(QStringLiteral("screentime_overlimit"), QStringLiteral("screentime_overlimit"), QStringLiteral("small"), 7, 0);
+    put(QStringLiteral("pair_device"), QStringLiteral("pair_device"), QStringLiteral("small"), 8, 0);
+
+    // Row 1 (A2-I2)
+    put(QStringLiteral("cluster_qr_torch"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 0, 1,
+        {{QStringLiteral("preset"), QStringLiteral("qr_torch")}});
+    put(QStringLiteral("app_limit_counter"), QStringLiteral("app_limit_counter"), QStringLiteral("small"), 1, 1);
+    put(QStringLiteral("cluster_media_privacy"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 2, 1,
+        {{QStringLiteral("preset"), QStringLiteral("media_privacy")}});
+    put(QStringLiteral("weekly_screentime"), QStringLiteral("weekly_screentime"), QStringLiteral("wide"), 3, 1);
+    put(QStringLiteral("photo_frame_0"), QStringLiteral("photo_frame"), QStringLiteral("small"), 5, 1,
+        {{QStringLiteral("variant"), 0}});
+    put(QStringLiteral("auto_rotate_circle"), QStringLiteral("auto_rotate_circle"), QStringLiteral("small"), 6, 1);
+    put(QStringLiteral("cluster_capture"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 7, 1,
+        {{QStringLiteral("preset"), QStringLiteral("capture")}});
+    put(QStringLiteral("photo_frame_1"), QStringLiteral("photo_frame"), QStringLiteral("small"), 8, 1,
+        {{QStringLiteral("variant"), 1}});
+
+    // Row 2 (A3-I3)
+    put(QStringLiteral("cluster_dim_share"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 0, 2,
+        {{QStringLiteral("preset"), QStringLiteral("dim_share")}});
+    put(QStringLiteral("voice_recorder"), QStringLiteral("voice_recorder"), QStringLiteral("small"), 1, 2);
+    put(QStringLiteral("analog_clock_dark"), QStringLiteral("analog_clock_dark"), QStringLiteral("small"), 2, 2);
+    put(QStringLiteral("weather_mini_cluster"), QStringLiteral("weather_mini_cluster"), QStringLiteral("small"), 3, 2);
+    put(QStringLiteral("dot_burst"), QStringLiteral("dot_burst"), QStringLiteral("small"), 4, 2);
+    put(QStringLiteral("timer_circle"), QStringLiteral("timer_circle"), QStringLiteral("small"), 5, 2);
+    put(QStringLiteral("cluster_bt_data"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 6, 2,
+        {{QStringLiteral("preset"), QStringLiteral("bt_data")}});
+    put(QStringLiteral("aeroplane_circle"), QStringLiteral("aeroplane_circle"), QStringLiteral("small"), 7, 2);
+    put(QStringLiteral("cluster_conn_mini"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 8, 2,
+        {{QStringLiteral("preset"), QStringLiteral("conn_mini")}});
+
+    // Row 3 (A4-I4)
+    put(QStringLiteral("cluster_hotspot_wifi"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 0, 3,
+        {{QStringLiteral("preset"), QStringLiteral("hotspot_wifi")}});
+    put(QStringLiteral("earbuds_connect"), QStringLiteral("earbuds_connect"), QStringLiteral("small"), 1, 3);
+    put(QStringLiteral("photo_frame_2"), QStringLiteral("photo_frame"), QStringLiteral("small"), 2, 3,
+        {{QStringLiteral("variant"), 2}});
+    put(QStringLiteral("cluster_weather_dark"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 3, 3,
+        {{QStringLiteral("preset"), QStringLiteral("weather_dark")}});
+    put(QStringLiteral("vertical_dot_clock"), QStringLiteral("vertical_dot_clock"), QStringLiteral("small"), 4, 3);
+    put(QStringLiteral("weather_forecast_wide"), QStringLiteral("weather_forecast_wide"), QStringLiteral("wide"), 5, 3);
+    put(QStringLiteral("date_serif"), QStringLiteral("date_serif"), QStringLiteral("small"), 7, 3);
+    put(QStringLiteral("location_access_red"), QStringLiteral("location_access"), QStringLiteral("small"), 8, 3,
+        {{QStringLiteral("blocked"), true}});
+
+    // Row 4 (A5-I5)
+    put(QStringLiteral("location_access_white"), QStringLiteral("location_access"), QStringLiteral("small"), 0, 4,
+        {{QStringLiteral("blocked"), false}});
+    put(QStringLiteral("activity_dot_grid"), QStringLiteral("activity_dot_grid"), QStringLiteral("small"), 1, 4);
+    put(QStringLiteral("dot_ring"), QStringLiteral("dot_ring"), QStringLiteral("small"), 2, 4);
+    put(QStringLiteral("day_timezone"), QStringLiteral("day_timezone"), QStringLiteral("small"), 3, 4);
+    put(QStringLiteral("cluster_night_remote"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 4, 4,
+        {{QStringLiteral("preset"), QStringLiteral("night_remote")}});
+    put(QStringLiteral("compass"), QStringLiteral("compass"), QStringLiteral("small"), 5, 4);
+    put(QStringLiteral("screen_recorder"), QStringLiteral("screen_recorder"), QStringLiteral("small"), 6, 4);
+    put(QStringLiteral("cluster_calc_saver"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 7, 4,
+        {{QStringLiteral("preset"), QStringLiteral("calc_saver")}});
+    put(QStringLiteral("cluster_home_nfc"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 8, 4,
+        {{QStringLiteral("preset"), QStringLiteral("home_nfc")}});
+
+    // Row 5 (A6-I6)
+    put(QStringLiteral("flight_card"), QStringLiteral("flight_card"), QStringLiteral("wide"), 0, 5);
+    put(QStringLiteral("mic_access"), QStringLiteral("mic_access"), QStringLiteral("small"), 2, 5);
+    put(QStringLiteral("cluster_share_bedtime"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 3, 5,
+        {{QStringLiteral("preset"), QStringLiteral("share_bedtime")}});
+    put(QStringLiteral("power_profile"), QStringLiteral("power_profile"), QStringLiteral("small"), 4, 5);
+    put(QStringLiteral("dot_mascot"), QStringLiteral("dot_mascot"), QStringLiteral("small"), 5, 5);
+    put(QStringLiteral("cluster_sunny_remote"), QStringLiteral("quick_cluster"), QStringLiteral("small"), 6, 5,
+        {{QStringLiteral("preset"), QStringLiteral("sunny_remote")}});
+    put(QStringLiteral("album_art"), QStringLiteral("album_art"), QStringLiteral("small"), 7, 5);
+    put(QStringLiteral("weather_dot_cloud"), QStringLiteral("weather_dot_cloud"), QStringLiteral("small"), 8, 5);
+
+    m_showWidgets = true;
+    emit showWidgetsChanged();
+    emit widgetStateChanged();
+    emit widgetListChanged();
+    save();
+}
+
 QVariantList ConfigService::widgetCatalog() const
 {
+    auto item = [](const char *type, const char *name, const char *desc, const char *icon, const char *defSize) {
+        return QVariantMap{
+            {QStringLiteral("type"), QString::fromLatin1(type)},
+            {QStringLiteral("name"), QString::fromLatin1(name)},
+            {QStringLiteral("description"), QString::fromLatin1(desc)},
+            {QStringLiteral("icon"), QString::fromLatin1(icon)},
+            {QStringLiteral("defaultSize"), QString::fromLatin1(defSize)},
+        };
+    };
     return {
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("clock")},
-            {QStringLiteral("name"), QStringLiteral("Clock")},
-            {QStringLiteral("description"), QStringLiteral("Minimal geometric digital clock & date")},
-            {QStringLiteral("icon"), QStringLiteral("preferences-system-time")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("weather")},
-            {QStringLiteral("name"), QStringLiteral("Weather")},
-            {QStringLiteral("description"), QStringLiteral("Live Open-Meteo forecast with animated SVG icons")},
-            {QStringLiteral("icon"), QStringLiteral("weather-few-clouds")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("calendar")},
-            {QStringLiteral("name"), QStringLiteral("Calendar")},
-            {QStringLiteral("description"), QStringLiteral("Today highlight and compact monthly grid")},
-            {QStringLiteral("icon"), QStringLiteral("office-calendar")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("battery")},
-            {QStringLiteral("name"), QStringLiteral("Battery")},
-            {QStringLiteral("description"), QStringLiteral("Charge percentage, status, and remaining time")},
-            {QStringLiteral("icon"), QStringLiteral("battery-good")},
-            {QStringLiteral("defaultSize"), QStringLiteral("small")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("sysmon")},
-            {QStringLiteral("name"), QStringLiteral("System Info")},
-            {QStringLiteral("description"), QStringLiteral("CPU usage, temperature, memory, and uptime")},
-            {QStringLiteral("icon"), QStringLiteral("utilities-system-monitor")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("quick")},
-            {QStringLiteral("name"), QStringLiteral("Quick Settings")},
-            {QStringLiteral("description"), QStringLiteral("Flat toggles for Wi-Fi, Bluetooth, DND, and Rotate")},
-            {QStringLiteral("icon"), QStringLiteral("preferences-system")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
-        QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("media")},
-            {QStringLiteral("name"), QStringLiteral("Now Playing")},
-            {QStringLiteral("description"), QStringLiteral("MPRIS playback controls and track artwork")},
-            {QStringLiteral("icon"), QStringLiteral("multimedia-player")},
-            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
-        },
+        // Core Krane Next widgets (preserved)
+        item("clock", "Clock", "Minimal geometric digital clock & date", "preferences-system-time", "medium"),
+        item("weather", "Weather", "Live Open-Meteo forecast with animated SVG icons", "weather-few-clouds", "medium"),
+        item("calendar", "Calendar", "Today highlight and compact monthly grid", "office-calendar", "medium"),
+        item("battery", "Battery", "Charge percentage, status, and remaining time", "battery-good", "small"),
+        item("sysmon", "System Info", "CPU usage, temperature, memory, and uptime", "utilities-system-monitor", "medium"),
+        item("quick", "Quick Settings", "Flat toggles for Wi-Fi, Bluetooth, DND, and Rotate", "preferences-system", "medium"),
+        item("media", "Now Playing", "MPRIS playback controls and track artwork", "multimedia-player", "medium"),
+
+        // Recreated Reference Suite (Nothing-inspired monochrome & crimson cards)
+        item("weather_hilo", "Weather Hi/Lo Circle", "Circular white high/low temperature badge", "weather-clear", "small"),
+        item("weather_forecast_wide", "Weather 6-Day Wide", "Wide dark dot-matrix forecast card", "weather-few-clouds", "wide"),
+        item("weather_dot_cloud", "Weather Dot Cloud", "White circle with dot-matrix cloud icon", "weather-overcast", "small"),
+        item("weather_mini_cluster", "Weather Mini Cluster", "Cloud, Home, red temp & unit toggle circles", "weather-showers", "small"),
+        item("analog_clock_light", "Analog Clock (Light)", "White circle dial with ticks & red second hand", "preferences-system-time", "small"),
+        item("analog_clock_dark", "Analog Clock (Dark)", "Minimal obsidian dial with red orbiting dot", "preferences-system-time", "small"),
+        item("vertical_dot_clock", "Vertical Dot Clock", "Stacked dot-matrix HH/MM pill + Rotate + DND", "preferences-system-time", "small"),
+        item("day_timezone", "Day & Timezone", "Dot-matrix weekday and GMT offset card", "office-calendar", "small"),
+        item("date_serif", "Date Serif Numeral", "Bold serif day-of-month square card", "office-calendar", "small"),
+        item("coordinates", "Coordinates Circle", "Circular lat/lon/altitude location card", "mark-location", "small"),
+        item("steps_streak", "Steps & Streak", "Dot-matrix total steps and streak counter", "utilities-system-monitor", "small"),
+        item("screentime_dots", "Screen Time Dots", "Dark dot-matrix bar and uptime readout", "utilities-system-monitor", "small"),
+        item("screentime_overlimit", "Over Limit (Red)", "Solid crimson over-limit dot-matrix counter", "dialog-warning", "small"),
+        item("app_limit_counter", "App Limit Counter", "Dark tile with red up-arrow and minutes", "dialog-warning", "small"),
+        item("weekly_screentime", "Weekly Screen Time", "Wide white SUN–SAT 3-dot bar chart", "utilities-system-monitor", "wide"),
+        item("activity_dot_grid", "Activity Dot Grid", "Dark dot-matrix metric & stepped dot chart", "utilities-system-monitor", "small"),
+        item("music_dot", "Music Dot Card", "Dark Spotify/MPRIS card with dotted note tile", "multimedia-player", "small"),
+        item("album_art", "Album Cover Art", "Square full-bleed cover art with badge", "multimedia-player", "small"),
+        item("pair_device", "Pair New Device", "Dark dot-matrix Bluetooth pairing tile", "bluetooth-active", "small"),
+        item("earbuds_connect", "Earbuds Connect", "White tile with earbuds graphic & CONNECT", "audio-headphones", "small"),
+        item("flight_card", "Flight Boarding Card", "Wide dark dot-matrix flight itinerary", "airplane", "wide"),
+        item("voice_recorder", "REC Circle", "Solid red circular voice recorder button", "audio-input-microphone", "small"),
+        item("timer_circle", "Timer Circle", "White circle stopwatch with red indicator", "preferences-system-time", "small"),
+        item("auto_rotate_circle", "Auto Rotate Circle", "Dark circle rotation toggle wired to display", "object-rotate-right", "small"),
+        item("compass", "Compass Circle", "Dark dial with red N and dot-matrix arrow", "mark-location", "small"),
+        item("screen_recorder", "Screen Recorder", "Dark circle screen recorder toggle", "media-record", "small"),
+        item("location_access", "Location Access", "White/red circular location privacy badge", "mark-location", "small"),
+        item("mic_access", "Mic Access (Red)", "Red circular muted mic privacy toggle", "audio-input-microphone", "small"),
+        item("aeroplane_circle", "Aeroplane Mode", "White circle airplane toggle wired to Wi-Fi", "network-wireless", "small"),
+        item("power_profile", "Power Profile Gauge", "Dark BALANCED tile with radial arc dial", "battery-good", "small"),
+        item("dot_mascot", "Dot Phone Mascot", "White tile with dotted phone face graphic", "face-smile", "small"),
+        item("dot_burst", "Dot Burst Emblem", "Dark square with symmetrical dot burst", "preferences-desktop", "small"),
+        item("dot_ring", "Dot Diamond Ring", "Dark circle with hollow dot diamond", "preferences-desktop", "small"),
+        item("photo_frame", "Photo Frame", "White rounded frame for custom photo or art", "image-x-generic", "small"),
+        item("quick_cluster", "Toggle Pill Cluster", "2x2 Nothing-style circle/pill toggle cluster", "preferences-system", "small"),
     };
 }
 

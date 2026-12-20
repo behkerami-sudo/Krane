@@ -7,7 +7,9 @@ set -euo pipefail
 BACKUP_ROOT="/var/lib/krane-next/backup/previous"
 BIN_DEST="/usr/bin/krane-next"
 SHARE_DIR="/usr/share/krane-next"
-THEME_DEST="/usr/share/themes/KraneNext/openbox-3/themerc"
+THEME_DIR_LIGHT="/usr/share/themes/KraneNext"
+THEME_DIR_DARK="/usr/share/themes/KraneNext-Dark"
+LXQT_THEME_DIR="/usr/share/lxqt/themes/KraneNext"
 DESKTOP_DEST="/usr/share/applications/krane-next.desktop"
 XSESSION_DEST="/usr/share/xsessions/krane-next.desktop"
 SERVICE_DEST="/usr/lib/systemd/user/krane-next.service"
@@ -25,20 +27,27 @@ verify_installed_binary() {
 }
 
 backup_current_install() {
-    mkdir -p "$BACKUP_ROOT/share" "$BACKUP_ROOT/theme" "$BACKUP_ROOT/meta"
-    rm -f "$BACKUP_ROOT/krane-next" "$BACKUP_ROOT/backup-meta.json"
+    rm -rf "$BACKUP_ROOT"
+    mkdir -p "$BACKUP_ROOT/share" "$BACKUP_ROOT/themes" "$BACKUP_ROOT/lxqt-theme" "$BACKUP_ROOT/meta"
 
     if [[ -f "$BIN_DEST" ]]; then
         cp -p "$BIN_DEST" "$BACKUP_ROOT/krane-next"
     fi
     for f in krane-next-autostart.sh krane-next-session.sh apply-krane-theme.sh \
-             openbox-rc-snippet.xml picom.conf default-config.json krane-next-qt.qss build-info.json; do
+             openbox-rc-snippet.xml picom.conf default-config.json \
+             krane-next-qt.qss krane-next-qt-dark.qss build-info.json; do
         if [[ -f "$SHARE_DIR/$f" ]]; then
             cp -p "$SHARE_DIR/$f" "$BACKUP_ROOT/share/$f"
         fi
     done
-    if [[ -f "$THEME_DEST" ]]; then
-        cp -p "$THEME_DEST" "$BACKUP_ROOT/theme/themerc"
+    if [[ -d "$THEME_DIR_LIGHT" ]]; then
+        cp -a "$THEME_DIR_LIGHT" "$BACKUP_ROOT/themes/KraneNext"
+    fi
+    if [[ -d "$THEME_DIR_DARK" ]]; then
+        cp -a "$THEME_DIR_DARK" "$BACKUP_ROOT/themes/KraneNext-Dark"
+    fi
+    if [[ -d "$LXQT_THEME_DIR" ]]; then
+        cp -a "$LXQT_THEME_DIR" "$BACKUP_ROOT/lxqt-theme/KraneNext"
     fi
     if [[ -f "$DESKTOP_DEST" ]]; then
         cp -p "$DESKTOP_DEST" "$BACKUP_ROOT/meta/krane-next.desktop"
@@ -77,9 +86,20 @@ restore_backup() {
             fi
         done
     fi
-    if [[ -f "$BACKUP_ROOT/theme/themerc" ]]; then
-        mkdir -p "$(dirname "$THEME_DEST")"
-        install -m 0644 "$BACKUP_ROOT/theme/themerc" "$THEME_DEST"
+    if [[ -d "$BACKUP_ROOT/themes/KraneNext" ]]; then
+        rm -rf "$THEME_DIR_LIGHT"
+        mkdir -p "$(dirname "$THEME_DIR_LIGHT")"
+        cp -a "$BACKUP_ROOT/themes/KraneNext" "$THEME_DIR_LIGHT"
+    fi
+    if [[ -d "$BACKUP_ROOT/themes/KraneNext-Dark" ]]; then
+        rm -rf "$THEME_DIR_DARK"
+        mkdir -p "$(dirname "$THEME_DIR_DARK")"
+        cp -a "$BACKUP_ROOT/themes/KraneNext-Dark" "$THEME_DIR_DARK"
+    fi
+    if [[ -d "$BACKUP_ROOT/lxqt-theme/KraneNext" ]]; then
+        rm -rf "$LXQT_THEME_DIR"
+        mkdir -p "$(dirname "$LXQT_THEME_DIR")"
+        cp -a "$BACKUP_ROOT/lxqt-theme/KraneNext" "$LXQT_THEME_DIR"
     fi
     if [[ -f "$BACKUP_ROOT/meta/krane-next.desktop" ]]; then
         install -m 0644 "$BACKUP_ROOT/meta/krane-next.desktop" "$DESKTOP_DEST"

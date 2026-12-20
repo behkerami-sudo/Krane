@@ -147,7 +147,7 @@ QtObject {
 
     function widgetWidthForSize(sizeKey) {
         if (sizeKey === "small" || sizeKey === "tall") return tileSmallW
-        if (sizeKey === "large") return tileLargeW
+        if (sizeKey === "large" || sizeKey === "wide") return tileLargeW
         return tileMediumW
     }
     function widgetHeightForSize(sizeKey) {

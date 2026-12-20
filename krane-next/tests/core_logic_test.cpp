@@ -162,6 +162,7 @@ void testPanelAndMotionHelpers()
     expect(isValidWidgetSize("medium"), "widget size medium valid");
     expect(isValidWidgetSize("tall"), "widget size tall valid");
     expect(isValidWidgetSize("large"), "widget size large valid");
+    expect(isValidWidgetSize("wide"), "widget size wide valid");
     expect(!isValidWidgetSize("huge"), "widget size invalid rejected");
 
     expect(isValidAmbientMode("smart"), "ambient smart valid");
@@ -289,13 +290,15 @@ void testUpdaterHelpers()
     expect(!isValidCommitSha("xyz1234"), "non-hex sha rejected");
 
     expect(isValidReleaseTag("v0.2.1"), "release tag v0.2.1 valid");
+    expect(isValidReleaseTag("main-abc1234"), "main commit tag valid");
     expect(isValidReleaseTag("0.3.0-rc1"), "release tag prerelease valid");
     expect(!isValidReleaseTag("../etc/passwd"), "release tag traversal rejected");
     expect(!isValidReleaseTag("v1;rm -rf /"), "release tag shell chars rejected");
 
     expect(isOfficialKraneRepoUrl("https://github.com/behkerami-sudo/Krane"), "official github repo valid");
+    expect(isOfficialKraneRepoUrl("https://api.github.com/repos/behkerami-sudo/Krane/commits/main?_ts=1700000000000"), "official cache-busted commit api url valid");
     expect(isOfficialKraneRepoUrl("https://api.github.com/repos/behkerami-sudo/Krane/releases/latest"), "official api url valid");
-    expect(isOfficialKraneRepoUrl("https://codeload.github.com/behkerami-sudo/Krane/tar.gz/main"), "official codeload url valid");
+    expect(isOfficialKraneRepoUrl("https://codeload.github.com/behkerami-sudo/Krane/tar.gz/0123456789abcdef"), "official codeload sha url valid");
     expect(isOfficialKraneRepoUrl("https://objects.githubusercontent.com/github-production-release-asset/123"), "github asset redirect valid");
     expect(!isOfficialKraneRepoUrl("https://evil.example.com/behkerami-sudo/Krane"), "evil host rejected");
     expect(!isOfficialKraneRepoUrl("https://github.com/attacker/Krane"), "wrong owner rejected");

@@ -338,7 +338,7 @@ inline bool isValidPanelPosition(std::string_view pos)
 
 inline bool isValidWidgetSize(std::string_view sizeKey)
 {
-    return sizeKey == "small" || sizeKey == "medium" || sizeKey == "tall" || sizeKey == "large";
+    return sizeKey == "small" || sizeKey == "medium" || sizeKey == "tall" || sizeKey == "large" || sizeKey == "wide";
 }
 
 inline bool isValidAmbientMode(std::string_view mode)

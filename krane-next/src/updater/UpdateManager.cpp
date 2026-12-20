@@ -15,7 +15,7 @@ namespace krane {
 
 namespace {
 
-constexpr int kMaxLogLines = 80;
+constexpr int kMaxLogLines = 120;
 constexpr const char *kSystemBuildInfoPath = "/usr/share/krane-next/build-info.json";
 
 QString formatMegabytes(qint64 bytes)
@@ -270,13 +270,18 @@ void UpdateManager::startDownloadAndInstall()
     m_logLines.clear();
     emit logChanged();
 
+    m_worker.cleanupStaging();
     const QString root = m_worker.stagingRoot();
-    QDir().mkpath(root);
+    if (!QDir().mkpath(root)) {
+        m_errorMessage = QStringLiteral("Could not create updater cache directory.");
+        setStatus(QStringLiteral("failed"), 0.0, m_errorMessage);
+        return;
+    }
     const QString archivePath = QDir(root).filePath(QStringLiteral("krane-update.tar.gz"));
     m_pendingArchivePath = archivePath;
 
     setStatus(QStringLiteral("downloading"), 0.05, QStringLiteral("Connecting to GitHub…"));
-    appendLog(QStringLiteral("Downloading %1 from official repository…").arg(m_latestInfo.version));
+    appendLog(QStringLiteral("Downloading %1 from official repository (no cache)…").arg(m_latestInfo.version));
     m_client.downloadTarball(m_latestInfo.downloadUrl, archivePath);
 }
 

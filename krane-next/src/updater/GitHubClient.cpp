@@ -3,6 +3,7 @@
 #include "core/CoreUtils.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -34,6 +35,7 @@ QString sanitizePlainNotes(const QString &raw)
 GitHubClient::GitHubClient(QObject *parent)
     : QObject(parent)
 {
+    m_nam.setCache(nullptr);
 }
 
 GitHubClient::~GitHubClient()
@@ -88,6 +90,9 @@ QNetworkRequest GitHubClient::makeApiRequest(const QUrl &url) const
     req.setRawHeader("User-Agent", "KraneNext-Updater/0.2.0");
     req.setRawHeader("Accept", "application/vnd.github+json");
     req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
+    req.setRawHeader("Cache-Control", "no-cache, no-store, max-age=0");
+    req.setRawHeader("Pragma", "no-cache");
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     req.setTransferTimeout(kApiTimeoutMs);
     return req;
 }
@@ -114,87 +119,14 @@ QString GitHubClient::describeHttpError(QNetworkReply *reply)
 void GitHubClient::checkLatestUpdate()
 {
     abortReply(m_checkReply);
-
-    const QString releaseUrlStr = QString::fromLatin1(kApiBase) + QStringLiteral("/releases/latest");
-    if (!utils::isOfficialKraneRepoUrl(releaseUrlStr.toStdString())) {
-        emit checkFailed(QStringLiteral("Invalid repository URL rejected."));
-        return;
-    }
-
-    QNetworkReply *reply = m_nam.get(makeApiRequest(QUrl(releaseUrlStr)));
-    m_checkReply = reply;
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        if (m_checkReply != reply) {
-            reply->deleteLater();
-            return;
-        }
-        m_checkReply = nullptr;
-
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray payload = reply->readAll();
-        const auto netErr = reply->error();
-        const QString errText = describeHttpError(reply);
-        reply->deleteLater();
-
-        // No stable release published yet: cleanly fall back to main branch head commit.
-        if (status == 404) {
-            fetchMainCommit();
-            return;
-        }
-
-        if (netErr != QNetworkReply::NoError) {
-            emit checkFailed(QStringLiteral("Could not check GitHub releases: %1").arg(errText));
-            return;
-        }
-
-        QJsonParseError parseErr{};
-        const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseErr);
-        if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-            emit checkFailed(QStringLiteral("Malformed GitHub release response."));
-            return;
-        }
-
-        const QJsonObject obj = doc.object();
-        const bool isDraft = obj.value(QStringLiteral("draft")).toBool();
-        const bool isPre = obj.value(QStringLiteral("prerelease")).toBool();
-        const QString tag = obj.value(QStringLiteral("tag_name")).toString().trimmed();
-
-        if (isDraft || isPre || !utils::isValidReleaseTag(tag.toStdString())) {
-            fetchMainCommit();
-            return;
-        }
-
-        QString tarballUrl = obj.value(QStringLiteral("tarball_url")).toString().trimmed();
-        if (tarballUrl.isEmpty() || !utils::isOfficialKraneRepoUrl(tarballUrl.toStdString())) {
-            tarballUrl = QString::fromLatin1(kApiBase) + QStringLiteral("/tarball/") + tag;
-        }
-
-        RemoteUpdateInfo info;
-        info.valid = true;
-        info.isRelease = true;
-        info.version = tag;
-        info.commitSha = obj.value(QStringLiteral("target_commitish")).toString().trimmed();
-        info.summary = obj.value(QStringLiteral("name")).toString().trimmed();
-        if (info.summary.isEmpty()) info.summary = QStringLiteral("Release %1").arg(tag);
-        info.changelog = sanitizePlainNotes(obj.value(QStringLiteral("body")).toString());
-        if (info.changelog.isEmpty()) {
-            info.changelog = QStringLiteral("Stable release %1 published on GitHub.").arg(tag);
-        }
-        info.downloadUrl = tarballUrl;
-        info.htmlUrl = obj.value(QStringLiteral("html_url")).toString().trimmed();
-        if (!utils::isOfficialKraneRepoUrl(info.htmlUrl.toStdString())) {
-            info.htmlUrl = QString::fromLatin1(kRepoHtmlUrl);
-        }
-        info.publishedAt = obj.value(QStringLiteral("published_at")).toString().trimmed();
-
-        emit checkFinished(info);
-    });
+    fetchMainCommit();
 }
 
 void GitHubClient::fetchMainCommit()
 {
-    const QString commitUrlStr = QString::fromLatin1(kApiBase) + QStringLiteral("/commits/main");
+    const qint64 ts = QDateTime::currentMSecsSinceEpoch();
+    const QString commitUrlStr = QString::fromLatin1(kApiBase)
+        + QStringLiteral("/commits/main?_ts=%1").arg(ts);
     if (!utils::isOfficialKraneRepoUrl(commitUrlStr.toStdString())) {
         emit checkFailed(QStringLiteral("Invalid commit endpoint rejected."));
         return;
@@ -242,11 +174,15 @@ void GitHubClient::fetchMainCommit()
         RemoteUpdateInfo info;
         info.valid = true;
         info.isRelease = false;
-        info.version = QStringLiteral("main@%1").arg(sha.left(7));
+        info.version = QStringLiteral("main-%1").arg(sha.left(7));
         info.commitSha = sha;
         info.summary = firstLine.isEmpty() ? QStringLiteral("Latest commit on main") : firstLine;
         info.changelog = sanitizePlainNotes(message.isEmpty() ? info.summary : message);
-        info.downloadUrl = QString::fromLatin1(kApiBase) + QStringLiteral("/tarball/") + sha;
+        // Pin download directly to immutable full commit SHA on codeload to bypass stale branch caches.
+        info.downloadUrl = QString::fromLatin1(kCodeloadBase) + QStringLiteral("/tar.gz/") + sha;
+        if (!utils::isOfficialKraneRepoUrl(info.downloadUrl.toStdString())) {
+            info.downloadUrl = QString::fromLatin1(kApiBase) + QStringLiteral("/tarball/") + sha;
+        }
         info.htmlUrl = obj.value(QStringLiteral("html_url")).toString().trimmed();
         if (!utils::isOfficialKraneRepoUrl(info.htmlUrl.toStdString())) {
             info.htmlUrl = QString::fromLatin1(kRepoHtmlUrl);
@@ -295,7 +231,10 @@ void GitHubClient::startDownloadHop(const QUrl &url, const QString &destFilePath
 
     QNetworkRequest req(url);
     req.setRawHeader("User-Agent", "KraneNext-Updater/0.2.0");
-    req.setRawHeader("Accept", "application/vnd.github+json");
+    req.setRawHeader("Accept", "application/gzip, application/octet-stream, application/vnd.github+json");
+    req.setRawHeader("Cache-Control", "no-cache, no-store, max-age=0");
+    req.setRawHeader("Pragma", "no-cache");
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     req.setTransferTimeout(kDownloadTimeoutMs);
     // Validate redirects manually against our official GitHub allowlist
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
@@ -341,12 +280,14 @@ void GitHubClient::startDownloadHop(const QUrl &url, const QString &destFilePath
             reply->deleteLater();
             if (m_downloadFile) {
                 m_downloadFile->resize(0);
+                m_downloadFile->seek(0);
             }
             startDownloadHop(nextUrl, destFilePath, redirectDepth + 1);
             return;
         }
 
-        if (reply->error() != QNetworkReply::NoError) {
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || (httpStatus > 0 && (httpStatus < 200 || httpStatus >= 300))) {
             const QString errText = describeHttpError(reply);
             reply->deleteLater();
             cleanupDownloadFile(true);

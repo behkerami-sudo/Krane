@@ -3,6 +3,7 @@
 #include "core/CoreUtils.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -173,14 +174,29 @@ void UpdateWorker::startBuildFromArchive(const QString &archivePath, const QStri
     m_cancelled = false;
     m_archivePath = archivePath;
     m_versionTag = sanitizeTagForPath(versionTag);
+    const QString uniqueSuffix = QStringLiteral("%1-%2").arg(m_versionTag).arg(QDateTime::currentSecsSinceEpoch());
     m_lastErrorLine.clear();
-    m_extractDir = QDir(rootPath).filePath(QStringLiteral("src-%1").arg(m_versionTag));
-    m_buildDir = QDir(rootPath).filePath(QStringLiteral("build-%1").arg(m_versionTag));
+    m_errorSummaryLines.clear();
+    m_extractDir = QDir(rootPath).filePath(QStringLiteral("src-%1").arg(uniqueSuffix));
+    m_buildDir = QDir(rootPath).filePath(QStringLiteral("build-%1").arg(uniqueSuffix));
     m_sourceDir.clear();
 
-    QDir(m_extractDir).removeRecursively();
-    QDir(m_buildDir).removeRecursively();
-    QDir().mkpath(m_extractDir);
+    // Remove any stale extracted sources or build caches from prior runs so old files never pollute the build.
+    const QDir rootDir(rootPath);
+    const QFileInfoList staleDirs = rootDir.entryInfoList(
+        {QStringLiteral("src-*"), QStringLiteral("build-*")},
+        QDir::Dirs | QDir::NoDotAndDotDot
+    );
+    for (const QFileInfo &fi : staleDirs) {
+        if (!QDir(fi.absoluteFilePath()).removeRecursively()) {
+            emit buildFailed(QStringLiteral("Could not clean stale staging directory: %1").arg(fi.fileName()), false);
+            return;
+        }
+    }
+    if (!QDir().mkpath(m_extractDir)) {
+        emit buildFailed(QStringLiteral("Could not create clean extraction directory."), false);
+        return;
+    }
 
     emit stageChanged(QStringLiteral("validating"), 0.35, QStringLiteral("Verifying downloaded archive contents…"));
     emit logLine(QStringLiteral("Inspecting tarball entries for path safety…"));
@@ -191,6 +207,10 @@ void UpdateWorker::runStep(Step step, const QString &program, const QStringList 
 {
     m_step = step;
     m_stdoutBuffer.clear();
+    m_stdoutLineBuf.clear();
+    m_stderrLineBuf.clear();
+    m_lastErrorLine.clear();
+    m_errorSummaryLines.clear();
 
     if (m_process) {
         m_process->disconnect(this);
@@ -211,26 +231,12 @@ void UpdateWorker::runStep(Step step, const QString &program, const QStringList 
             }
             return;
         }
-        const QString text = QString::fromUtf8(data);
-        for (const QString &rawLine : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-            const QString line = rawLine.trimmed();
-            if (line.isEmpty()) continue;
-            if (m_step == Step::BuildNinja) {
-                parseBuildProgress(line);
-            }
-            emit logLine(line.left(180));
-        }
+        processOutputChunk(data, false, false);
     });
 
     connect(m_process, &QProcess::readyReadStandardError, this, [this]() {
         if (!m_process) return;
-        const QString text = QString::fromUtf8(m_process->readAllStandardError());
-        for (const QString &rawLine : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-            const QString line = rawLine.trimmed();
-            if (line.isEmpty()) continue;
-            m_lastErrorLine = line.left(220);
-            emit logLine(line.left(180));
-        }
+        processOutputChunk(m_process->readAllStandardError(), true, false);
     });
 
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
@@ -243,6 +249,15 @@ void UpdateWorker::runStep(Step step, const QString &program, const QStringList 
             this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
         const Step finishedStep = m_step;
         if (m_process) {
+            if (finishedStep == Step::ListArchive) {
+                const QByteArray tail = m_process->readAllStandardOutput();
+                if (!tail.isEmpty() && m_stdoutBuffer.size() < 4 * 1024 * 1024) {
+                    m_stdoutBuffer.append(tail);
+                }
+            } else {
+                processOutputChunk(m_process->readAllStandardOutput(), false, true);
+            }
+            processOutputChunk(m_process->readAllStandardError(), true, true);
             m_process->deleteLater();
             m_process = nullptr;
         }
@@ -253,9 +268,14 @@ void UpdateWorker::runStep(Step step, const QString &program, const QStringList 
         }
 
         if (exitStatus != QProcess::NormalExit || exitCode != 0) {
-            const QString detail = m_lastErrorLine.isEmpty()
-                ? QStringLiteral("Process exited with code %1.").arg(exitCode)
-                : m_lastErrorLine;
+            QString detail;
+            if (!m_errorSummaryLines.isEmpty()) {
+                detail = m_errorSummaryLines.join(QStringLiteral(" | "));
+            } else if (!m_lastErrorLine.isEmpty()) {
+                detail = m_lastErrorLine;
+            } else {
+                detail = QStringLiteral("Process exited with code %1.").arg(exitCode);
+            }
             switch (finishedStep) {
             case Step::ListArchive:
                 finishFailure(QStringLiteral("Archive integrity check failed: %1").arg(detail));
@@ -379,6 +399,74 @@ void UpdateWorker::runStep(Step step, const QString &program, const QStringList 
     });
 
     m_process->start(program, args);
+}
+
+bool UpdateWorker::isErrorDiagnosticLine(const QString &line)
+{
+    return line.contains(QStringLiteral("error:"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("fatal error"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("CMake Error"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("FAILED:"), Qt::CaseSensitive)
+        || line.contains(QStringLiteral("undefined reference"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("collect2:"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("No such file or directory"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("Could not find"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("ninja: error:"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("ninja: build stopped"), Qt::CaseInsensitive);
+}
+
+void UpdateWorker::processOutputChunk(const QByteArray &data, bool isStderr, bool flush)
+{
+    QByteArray &buf = isStderr ? m_stderrLineBuf : m_stdoutLineBuf;
+    buf.append(data);
+
+    int nlPos = -1;
+    while ((nlPos = buf.indexOf('\n')) >= 0) {
+        const QByteArray raw = buf.left(nlPos);
+        buf.remove(0, nlPos + 1);
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty()) continue;
+
+        if (!isStderr && m_step == Step::BuildNinja) {
+            parseBuildProgress(line);
+        }
+        if (isStderr) {
+            m_lastErrorLine = line.left(260);
+        }
+        if (isErrorDiagnosticLine(line)) {
+            const QString clipped = line.left(260);
+            if (!m_errorSummaryLines.contains(clipped)) {
+                if (m_errorSummaryLines.size() < 3) {
+                    m_errorSummaryLines.append(clipped);
+                } else {
+                    m_errorSummaryLines.last() = clipped;
+                }
+            }
+            m_lastErrorLine = clipped;
+        }
+        emit logLine(line.left(320));
+    }
+
+    if (flush && !buf.isEmpty()) {
+        const QString line = QString::fromUtf8(buf).trimmed();
+        buf.clear();
+        if (!line.isEmpty()) {
+            if (!isStderr && m_step == Step::BuildNinja) {
+                parseBuildProgress(line);
+            }
+            if (isStderr) {
+                m_lastErrorLine = line.left(260);
+            }
+            if (isErrorDiagnosticLine(line)) {
+                const QString clipped = line.left(260);
+                if (!m_errorSummaryLines.contains(clipped) && m_errorSummaryLines.size() < 3) {
+                    m_errorSummaryLines.append(clipped);
+                }
+                m_lastErrorLine = clipped;
+            }
+            emit logLine(line.left(320));
+        }
+    }
 }
 
 void UpdateWorker::finishFailure(const QString &message, bool cancelled)

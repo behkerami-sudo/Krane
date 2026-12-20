@@ -36,6 +36,15 @@ Column {
 
     readonly property int activeStepIdx: stepIndexForStatus(updateManager.status)
 
+    Connections {
+        target: updateManager
+        function onStateChanged() {
+            if (updateManager.status === "failed" && updateManager.logText.length > 0) {
+                root.showBuildLog = true
+            }
+        }
+    }
+
     // Header
     Row {
         width: parent.width
@@ -50,7 +59,7 @@ Column {
                 font.weight: Font.Bold
             }
             Text {
-                text: "Check, build (-j1 ARM64), validate, and install from github.com/behkerami-sudo/Krane."
+                text: "Check latest main commit, build (-j1 ARM64), validate, and install from github.com/behkerami-sudo/Krane."
                 color: Theme.textSecondary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
