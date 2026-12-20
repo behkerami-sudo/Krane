@@ -12,23 +12,23 @@
   "iconTheme": "",
   "panelVisibility": "always",
   "panelPosition": "bottom",
-  "panelHeight": 64,
+  "panelHeight": 66,
   "panelIconSize": 28,
   "panelOpacity": 0.96,
-  "panelWidthPercent": 100,
-  "panelFloating": false,
-  "panelHorizontalMargin": 16,
+  "panelWidthPercent": 94,
+  "panelFloating": true,
+  "panelHorizontalMargin": 18,
   "panelBottomMargin": 10,
-  "panelCornerRadius": 20,
+  "panelCornerRadius": 22,
   "panelShowRunningApps": true,
   "panelShowPinnedApps": true,
   "panelShowClock": true,
   "panelShowLauncher": true,
   "panelShowTray": true,
-  "panelIconAlignment": "left",
+  "panelIconAlignment": "center",
   "panelShowActiveIndicator": true,
-  "windowTitleBarHeight": 44,
-  "windowControlSize": 42,
+  "windowTitleBarHeight": 46,
+  "windowControlSize": 44,
   "windowRoundedCorners": true,
   "windowCloseRedHover": true,
   "showWindowLabels": true,
@@ -42,6 +42,7 @@
   "showWidgets": true,
   "touchMode": true,
   "animationsEnabled": true,
+  "ambientAnimations": "smart",
   "animationIntensity": "balanced",
   "animationSpeed": 1.0,
   "reduceMotion": false,
@@ -61,49 +62,49 @@
       "size": "medium",
       "order": 0,
       "x": 0.0125,
-      "y": 0.020
-    },
-    "weather": {
-      "enabled": true,
-      "size": "medium",
-      "order": 1,
-      "x": 0.192,
-      "y": 0.020
-    },
-    "calendar": {
-      "enabled": true,
-      "size": "medium",
-      "order": 2,
-      "x": 0.0125,
-      "y": 0.172
-    },
-    "sysmon": {
-      "enabled": true,
-      "size": "medium",
-      "order": 3,
-      "x": 0.192,
-      "y": 0.172
+      "y": 0.021
     },
     "battery": {
       "enabled": true,
       "size": "small",
-      "order": 4,
+      "order": 1,
+      "x": 0.192,
+      "y": 0.021
+    },
+    "weather": {
+      "enabled": true,
+      "size": "large",
+      "order": 2,
       "x": 0.0125,
-      "y": 0.324
+      "y": 0.172
+    },
+    "calendar": {
+      "enabled": true,
+      "size": "tall",
+      "order": 3,
+      "x": 0.192,
+      "y": 0.172
     },
     "quick": {
       "enabled": true,
       "size": "medium",
+      "order": 4,
+      "x": 0.0125,
+      "y": 0.476
+    },
+    "sysmon": {
+      "enabled": true,
+      "size": "small",
       "order": 5,
-      "x": 0.102,
-      "y": 0.324
+      "x": 0.192,
+      "y": 0.476
     },
     "media": {
       "enabled": true,
       "size": "medium",
       "order": 6,
       "x": 0.0125,
-      "y": 0.476
+      "y": 0.628
     }
   }
 }

@@ -1,6 +1,7 @@
 #include "ConfigService.h"
 #include "CoreUtils.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QProcess>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
@@ -71,7 +73,7 @@ void ConfigService::setError(const QString &msg)
 
 void ConfigService::ensureDefaultWidgets()
 {
-    // Clean modular grid layout on 1920x1200 (Small 156x156, Medium 328x156, Large 328x328, gap 16)
+    // Dynamic asymmetric bento grid on 1920x1200 (small 156x156, medium 328x156, tall 156x328, large 328x328, gap 16)
     if (m_widgetState.isEmpty()) {
         m_widgetState.insert(QStringLiteral("clock"), QVariantMap{
             {QStringLiteral("type"), QStringLiteral("clock")},
@@ -79,47 +81,47 @@ void ConfigService::ensureDefaultWidgets()
             {QStringLiteral("size"), QStringLiteral("medium")},
             {QStringLiteral("order"), 0},
             {QStringLiteral("x"), 0.0125},
-            {QStringLiteral("y"), 0.020},
-        });
-        m_widgetState.insert(QStringLiteral("weather"), QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("weather")},
-            {QStringLiteral("enabled"), true},
-            {QStringLiteral("size"), QStringLiteral("medium")},
-            {QStringLiteral("order"), 1},
-            {QStringLiteral("x"), 0.192},
-            {QStringLiteral("y"), 0.020},
-        });
-        m_widgetState.insert(QStringLiteral("calendar"), QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("calendar")},
-            {QStringLiteral("enabled"), true},
-            {QStringLiteral("size"), QStringLiteral("medium")},
-            {QStringLiteral("order"), 2},
-            {QStringLiteral("x"), 0.0125},
-            {QStringLiteral("y"), 0.172},
-        });
-        m_widgetState.insert(QStringLiteral("sysmon"), QVariantMap{
-            {QStringLiteral("type"), QStringLiteral("sysmon")},
-            {QStringLiteral("enabled"), true},
-            {QStringLiteral("size"), QStringLiteral("medium")},
-            {QStringLiteral("order"), 3},
-            {QStringLiteral("x"), 0.192},
-            {QStringLiteral("y"), 0.172},
+            {QStringLiteral("y"), 0.021},
         });
         m_widgetState.insert(QStringLiteral("battery"), QVariantMap{
             {QStringLiteral("type"), QStringLiteral("battery")},
             {QStringLiteral("enabled"), true},
             {QStringLiteral("size"), QStringLiteral("small")},
-            {QStringLiteral("order"), 4},
+            {QStringLiteral("order"), 1},
+            {QStringLiteral("x"), 0.192},
+            {QStringLiteral("y"), 0.021},
+        });
+        m_widgetState.insert(QStringLiteral("weather"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("weather")},
+            {QStringLiteral("enabled"), true},
+            {QStringLiteral("size"), QStringLiteral("large")},
+            {QStringLiteral("order"), 2},
             {QStringLiteral("x"), 0.0125},
-            {QStringLiteral("y"), 0.324},
+            {QStringLiteral("y"), 0.172},
+        });
+        m_widgetState.insert(QStringLiteral("calendar"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("calendar")},
+            {QStringLiteral("enabled"), true},
+            {QStringLiteral("size"), QStringLiteral("tall")},
+            {QStringLiteral("order"), 3},
+            {QStringLiteral("x"), 0.192},
+            {QStringLiteral("y"), 0.172},
         });
         m_widgetState.insert(QStringLiteral("quick"), QVariantMap{
             {QStringLiteral("type"), QStringLiteral("quick")},
             {QStringLiteral("enabled"), true},
             {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 4},
+            {QStringLiteral("x"), 0.0125},
+            {QStringLiteral("y"), 0.476},
+        });
+        m_widgetState.insert(QStringLiteral("sysmon"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("sysmon")},
+            {QStringLiteral("enabled"), true},
+            {QStringLiteral("size"), QStringLiteral("small")},
             {QStringLiteral("order"), 5},
-            {QStringLiteral("x"), 0.102},
-            {QStringLiteral("y"), 0.324},
+            {QStringLiteral("x"), 0.192},
+            {QStringLiteral("y"), 0.476},
         });
         m_widgetState.insert(QStringLiteral("media"), QVariantMap{
             {QStringLiteral("type"), QStringLiteral("media")},
@@ -127,31 +129,45 @@ void ConfigService::ensureDefaultWidgets()
             {QStringLiteral("size"), QStringLiteral("medium")},
             {QStringLiteral("order"), 6},
             {QStringLiteral("x"), 0.0125},
-            {QStringLiteral("y"), 0.476},
+            {QStringLiteral("y"), 0.628},
         });
         return;
     }
 
-    // Backfill type/size/order metadata on upgraded configs without overriding user removals
-    int fallbackOrder = m_widgetState.size();
-    for (auto it = m_widgetState.begin(); it != m_widgetState.end(); ++it) {
-        QVariantMap entry = it.value().toMap();
-        if (!entry.contains(QStringLiteral("type"))) {
-            const int dashIdx = it.key().indexOf(QLatin1Char('-'));
-            entry.insert(QStringLiteral("type"), dashIdx > 0 ? it.key().left(dashIdx) : it.key());
+    // Backfill type/size/order metadata and deduplicate legacy duplicate keys (e.g. clock-2)
+    QVariantMap deduped;
+    QSet<QString> seenTypes;
+    QStringList keys = m_widgetState.keys();
+    std::sort(keys.begin(), keys.end(), [this](const QString &a, const QString &b) {
+        const int oa = m_widgetState.value(a).toMap().value(QStringLiteral("order"), 0).toInt();
+        const int ob = m_widgetState.value(b).toMap().value(QStringLiteral("order"), 0).toInt();
+        if (oa != ob) return oa < ob;
+        return a < b;
+    });
+    int nextOrder = 0;
+    for (const QString &key : keys) {
+        QVariantMap entry = m_widgetState.value(key).toMap();
+        QString type = entry.value(QStringLiteral("type")).toString().trimmed().toLower();
+        if (type.isEmpty()) {
+            const int dashIdx = key.indexOf(QLatin1Char('-'));
+            type = dashIdx > 0 ? key.left(dashIdx) : key;
         }
+        if (seenTypes.contains(type)) {
+            continue; // Prevent duplicate widget instances across upgrades
+        }
+        seenTypes.insert(type);
+        entry.insert(QStringLiteral("type"), type);
         if (!entry.contains(QStringLiteral("size")) ||
             !utils::isValidWidgetSize(entry.value(QStringLiteral("size")).toString().toStdString())) {
             entry.insert(QStringLiteral("size"),
-                         entry.value(QStringLiteral("type")).toString() == QStringLiteral("battery")
+                         type == QStringLiteral("battery")
                              ? QStringLiteral("small")
                              : QStringLiteral("medium"));
         }
-        if (!entry.contains(QStringLiteral("order"))) {
-            entry.insert(QStringLiteral("order"), fallbackOrder++);
-        }
-        it.value() = entry;
+        entry.insert(QStringLiteral("order"), nextOrder++);
+        deduped.insert(type, entry); // Canonical key == type prevents duplicate keys
     }
+    m_widgetState = deduped;
 }
 
 QStringList ConfigService::iconSearchDirectories() const
@@ -361,6 +377,7 @@ void ConfigService::load()
 
     const bool oldTouch = m_touchMode;
     const bool oldAnim = m_animationsEnabled;
+    const QString oldAmbient = m_ambientAnimations;
     const QString oldAnimInt = m_animationIntensity;
     const double oldAnimSpeed = m_animationSpeed;
     const bool oldReduceMotion = m_reduceMotion;
@@ -472,6 +489,12 @@ void ConfigService::load()
     // Tablet, display & motion
     m_touchMode = root.value(QStringLiteral("touchMode")).toBool(m_touchMode);
     m_animationsEnabled = root.value(QStringLiteral("animationsEnabled")).toBool(m_animationsEnabled);
+    if (root.contains(QStringLiteral("ambientAnimations"))) {
+        const QString amb = root.value(QStringLiteral("ambientAnimations")).toString(m_ambientAnimations).trimmed().toLower();
+        if (utils::isValidAmbientMode(amb.toStdString())) {
+            m_ambientAnimations = amb;
+        }
+    }
     if (root.contains(QStringLiteral("animationIntensity"))) {
         const QString intensity = root.value(QStringLiteral("animationIntensity")).toString(m_animationIntensity).trimmed().toLower();
         if (utils::isValidAnimationIntensity(intensity.toStdString())) {
@@ -568,10 +591,14 @@ void ConfigService::load()
     if (m_wallpaperDir != oldWpDir) emit wallpaperDirChanged();
     if (m_slideshowSeconds != oldSlide) emit slideshowSecondsChanged();
     if (m_showWidgets != oldShowW) emit showWidgetsChanged();
-    if (m_widgetState != oldWidgets) emit widgetStateChanged();
+    if (m_widgetState != oldWidgets) {
+        emit widgetStateChanged();
+        emit widgetListChanged();
+    }
 
     if (m_touchMode != oldTouch) emit touchModeChanged();
     if (m_animationsEnabled != oldAnim) emit animationsEnabledChanged();
+    if (m_ambientAnimations != oldAmbient) emit ambientAnimationsChanged();
     if (m_animationIntensity != oldAnimInt) emit animationIntensityChanged();
     if (std::abs(m_animationSpeed - oldAnimSpeed) > 1e-6) emit animationSpeedChanged();
     if (m_reduceMotion != oldReduceMotion) emit reduceMotionChanged();
@@ -646,6 +673,7 @@ bool ConfigService::save()
     // Tablet, display & motion
     root.insert(QStringLiteral("touchMode"), m_touchMode);
     root.insert(QStringLiteral("animationsEnabled"), m_animationsEnabled);
+    root.insert(QStringLiteral("ambientAnimations"), m_ambientAnimations);
     root.insert(QStringLiteral("animationIntensity"), m_animationIntensity);
     root.insert(QStringLiteral("animationSpeed"), m_animationSpeed);
     root.insert(QStringLiteral("reduceMotion"), m_reduceMotion);
@@ -1059,6 +1087,15 @@ void ConfigService::setAnimationsEnabled(bool enabled)
     scheduleSave();
 }
 
+void ConfigService::setAmbientAnimations(const QString &mode)
+{
+    const QString norm = mode.trimmed().toLower();
+    if (m_ambientAnimations == norm || !utils::isValidAmbientMode(norm.toStdString())) return;
+    m_ambientAnimations = norm;
+    emit ambientAnimationsChanged();
+    scheduleSave();
+}
+
 void ConfigService::setAnimationIntensity(const QString &intensity)
 {
     const QString trimmed = intensity.trimmed().toLower();
@@ -1185,35 +1222,90 @@ void ConfigService::resetPanelDefaults()
 {
     setPanelVisibility(QStringLiteral("always"));
     setPanelPosition(QStringLiteral("bottom"));
-    setPanelHeight(64);
+    setPanelHeight(66);
     setPanelIconSize(28);
     setPanelOpacity(0.96);
-    setPanelWidthPercent(100);
-    setPanelFloating(false);
-    setPanelHorizontalMargin(16);
+    setPanelWidthPercent(94);
+    setPanelFloating(true);
+    setPanelHorizontalMargin(18);
     setPanelBottomMargin(10);
-    setPanelCornerRadius(20);
+    setPanelCornerRadius(22);
     setPanelShowRunningApps(true);
     setPanelShowPinnedApps(true);
     setPanelShowClock(true);
     setPanelShowLauncher(true);
     setPanelShowTray(true);
-    setPanelIconAlignment(QStringLiteral("left"));
+    setPanelIconAlignment(QStringLiteral("center"));
     setPanelShowActiveIndicator(true);
     setShowWindowLabels(true);
 }
 
 void ConfigService::resetWindowDefaults()
 {
-    setWindowTitleBarHeight(44);
-    setWindowControlSize(42);
+    setWindowTitleBarHeight(46);
+    setWindowControlSize(44);
     setWindowRoundedCorners(true);
     setWindowCloseRedHover(true);
+}
+
+bool ConfigService::applySystemTheme(const QString &mode)
+{
+    const QString targetMode = mode.trimmed().toLower().isEmpty() ? m_colorMode : mode.trimmed().toLower();
+    if (!utils::isValidColorMode(targetMode.toStdString())) {
+        m_lastSystemThemeStatus = QStringLiteral("Invalid theme mode requested.");
+        emit systemThemeStatusChanged();
+        return false;
+    }
+
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QStringLiteral("/usr/share/krane-next/apply-krane-theme.sh"),
+        appDir + QStringLiteral("/../config/apply-krane-theme.sh"),
+        appDir + QStringLiteral("/../../config/apply-krane-theme.sh"),
+    };
+
+    QString scriptPath;
+    for (const QString &c : candidates) {
+        const QFileInfo fi(c);
+        if (fi.exists() && fi.isFile() && fi.isReadable()) {
+            scriptPath = fi.canonicalFilePath();
+            break;
+        }
+    }
+
+    if (scriptPath.isEmpty()) {
+        m_lastSystemThemeStatus = QStringLiteral("Theme script not found. Reinstall Krane Next or run config/apply-krane-theme.sh.");
+        emit systemThemeStatusChanged();
+        return false;
+    }
+
+    QProcess proc;
+    proc.start(QStringLiteral("bash"), QStringList{scriptPath, QStringLiteral("--mode"), targetMode});
+    if (!proc.waitForFinished(12000)) {
+        proc.kill();
+        m_lastSystemThemeStatus = QStringLiteral("Timed out syncing Openbox and LXQt theme.");
+        emit systemThemeStatusChanged();
+        return false;
+    }
+
+    if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+        const QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+        m_lastSystemThemeStatus = err.isEmpty()
+            ? QStringLiteral("Theme sync exited with code %1.").arg(proc.exitCode())
+            : err.left(200);
+        emit systemThemeStatusChanged();
+        return false;
+    }
+
+    m_lastSystemThemeStatus = QStringLiteral("Synced Openbox, LXQt & Qt (%1) with timestamped backups.").arg(targetMode);
+    emit systemThemeStatusChanged();
+    return true;
 }
 
 void ConfigService::resetAnimationDefaults()
 {
     setAnimationsEnabled(true);
+    setAmbientAnimations(QStringLiteral("smart"));
     setAnimationIntensity(QStringLiteral("balanced"));
     setAnimationSpeed(1.0);
     setReduceMotion(false);
@@ -1224,7 +1316,8 @@ void ConfigService::resetWidgetLayout()
     m_widgetState.clear();
     ensureDefaultWidgets();
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
 }
 
 QVariantList ConfigService::widgetCatalog() const
@@ -1314,7 +1407,19 @@ QVariantList ConfigService::widgetEntries() const
     return list;
 }
 
-void ConfigService::addWidget(const QString &widgetType)
+bool ConfigService::hasWidgetType(const QString &widgetType) const
+{
+    const QString type = widgetType.trimmed().toLower();
+    if (m_widgetState.contains(type)) return true;
+    for (auto it = m_widgetState.constBegin(); it != m_widgetState.constEnd(); ++it) {
+        if (it.value().toMap().value(QStringLiteral("type")).toString() == type) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ConfigService::addWidget(const QString &widgetType)
 {
     const QString type = widgetType.trimmed().toLower();
     QString defaultSize = QStringLiteral("medium");
@@ -1327,13 +1432,20 @@ void ConfigService::addWidget(const QString &widgetType)
             break;
         }
     }
-    if (!valid) return;
+    if (!valid) return false;
 
-    // Handle duplicates cleanly with unique instance keys (e.g. clock, clock-2, clock-3)
-    QString instanceId = type;
-    int suffix = 2;
-    while (m_widgetState.contains(instanceId)) {
-        instanceId = QStringLiteral("%1-%2").arg(type).arg(suffix++);
+    // Prevent duplicate widget instances: if already present, re-enable if disabled; otherwise refuse
+    if (m_widgetState.contains(type)) {
+        QVariantMap existing = m_widgetState.value(type).toMap();
+        if (existing.value(QStringLiteral("enabled"), true).toBool()) {
+            return false;
+        }
+        existing.insert(QStringLiteral("enabled"), true);
+        m_widgetState.insert(type, existing);
+        emit widgetStateChanged();
+        emit widgetListChanged();
+        save();
+        return true;
     }
 
     int maxOrder = -1;
@@ -1343,9 +1455,9 @@ void ConfigService::addWidget(const QString &widgetType)
 
     const int count = m_widgetState.size();
     const double nx = qBound(0.0125, 0.0125 + ((count % 3) * 0.18), 0.72);
-    const double ny = qBound(0.020, 0.020 + (((count / 3) % 4) * 0.152), 0.72);
+    const double ny = qBound(0.021, 0.021 + (((count / 3) % 4) * 0.152), 0.72);
 
-    m_widgetState.insert(instanceId, QVariantMap{
+    m_widgetState.insert(type, QVariantMap{
         {QStringLiteral("type"), type},
         {QStringLiteral("enabled"), true},
         {QStringLiteral("size"), defaultSize},
@@ -1354,15 +1466,19 @@ void ConfigService::addWidget(const QString &widgetType)
         {QStringLiteral("y"), ny},
     });
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
+    return true;
 }
 
-void ConfigService::removeWidget(const QString &widgetId)
+bool ConfigService::removeWidget(const QString &widgetId)
 {
-    if (!m_widgetState.contains(widgetId)) return;
+    if (!m_widgetState.contains(widgetId)) return false;
     m_widgetState.remove(widgetId);
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
+    return true;
 }
 
 void ConfigService::moveWidgetOrder(const QString &widgetId, int delta)
@@ -1387,40 +1503,55 @@ void ConfigService::moveWidgetOrder(const QString &widgetId, int delta)
         m_widgetState.insert(id, map);
     }
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
 }
 
 void ConfigService::setWidgetPosition(const QString &widgetId, double normX, double normY)
 {
+    if (!m_widgetState.contains(widgetId)) return; // Never recreate removed widgets
     QVariantMap entry = m_widgetState.value(widgetId).toMap();
-    entry.insert(QStringLiteral("x"), qBound(0.0, normX, 0.92));
-    entry.insert(QStringLiteral("y"), qBound(0.0, normY, 0.88));
-    if (!entry.contains(QStringLiteral("enabled"))) {
-        entry.insert(QStringLiteral("enabled"), true);
-    }
+    const double clampedX = qBound(0.0, normX, 0.92);
+    const double clampedY = qBound(0.0, normY, 0.88);
+    entry.insert(QStringLiteral("x"), clampedX);
+    entry.insert(QStringLiteral("y"), clampedY);
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
+    emit widgetGeometryChanged(widgetId, clampedX, clampedY,
+                               entry.value(QStringLiteral("w"), 0).toInt(),
+                               entry.value(QStringLiteral("h"), 0).toInt());
     scheduleSave();
 }
 
 void ConfigService::setWidgetSize(const QString &widgetId, int w, int h)
 {
+    if (!m_widgetState.contains(widgetId)) return; // Never recreate removed widgets
     QVariantMap entry = m_widgetState.value(widgetId).toMap();
-    entry.insert(QStringLiteral("w"), qBound(148, w, 480));
-    entry.insert(QStringLiteral("h"), qBound(140, h, 400));
-    if (w <= 200 && h <= 200) entry.insert(QStringLiteral("size"), QStringLiteral("small"));
-    else if (h >= 240) entry.insert(QStringLiteral("size"), QStringLiteral("large"));
-    else entry.insert(QStringLiteral("size"), QStringLiteral("medium"));
-    if (!entry.contains(QStringLiteral("enabled"))) {
-        entry.insert(QStringLiteral("enabled"), true);
-    }
+    const int clampedW = qBound(148, w, 640);
+    const int clampedH = qBound(140, h, 480);
+    entry.insert(QStringLiteral("w"), clampedW);
+    entry.insert(QStringLiteral("h"), clampedH);
+    const QString oldSize = entry.value(QStringLiteral("size")).toString();
+    QString newSize = QStringLiteral("medium");
+    if (clampedW <= 200 && clampedH <= 200) newSize = QStringLiteral("small");
+    else if (clampedW <= 200 && clampedH >= 240) newSize = QStringLiteral("tall");
+    else if (clampedH >= 240) newSize = QStringLiteral("large");
+    entry.insert(QStringLiteral("size"), newSize);
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
+    emit widgetGeometryChanged(widgetId,
+                               entry.value(QStringLiteral("x"), 0.0125).toDouble(),
+                               entry.value(QStringLiteral("y"), 0.021).toDouble(),
+                               clampedW, clampedH);
+    if (newSize != oldSize) {
+        emit widgetListChanged();
+    }
     scheduleSave();
 }
 
 void ConfigService::setWidgetSizePreset(const QString &widgetId, const QString &sizeKey)
 {
+    if (!m_widgetState.contains(widgetId)) return;
     const QString norm = sizeKey.trimmed().toLower();
     if (!utils::isValidWidgetSize(norm.toStdString())) return;
     QVariantMap entry = m_widgetState.value(widgetId).toMap();
@@ -1428,12 +1559,10 @@ void ConfigService::setWidgetSizePreset(const QString &widgetId, const QString &
     // Clear manual pixel overrides so standard tile grid dimensions apply cleanly
     entry.remove(QStringLiteral("w"));
     entry.remove(QStringLiteral("h"));
-    if (!entry.contains(QStringLiteral("enabled"))) {
-        entry.insert(QStringLiteral("enabled"), true);
-    }
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
 }
 
 void ConfigService::setWidgetOption(const QString &widgetId, const QString &key, const QVariant &value)
@@ -1443,16 +1572,20 @@ void ConfigService::setWidgetOption(const QString &widgetId, const QString &key,
     entry.insert(key.trimmed(), value);
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
 }
 
 void ConfigService::setWidgetEnabled(const QString &widgetId, bool enabled)
 {
+    if (!m_widgetState.contains(widgetId)) return;
     QVariantMap entry = m_widgetState.value(widgetId).toMap();
+    if (entry.value(QStringLiteral("enabled"), true).toBool() == enabled) return;
     entry.insert(QStringLiteral("enabled"), enabled);
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
-    scheduleSave();
+    emit widgetListChanged();
+    save();
 }
 
 QVariantMap ConfigService::widgetConfig(const QString &widgetId) const

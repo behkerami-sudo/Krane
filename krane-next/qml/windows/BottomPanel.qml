@@ -52,6 +52,10 @@ Window {
             dockSlide.y = 0
             panel.assertDockWindow()
         } else {
+            // Never unmap the dock in "always" mode
+            if (configService.panelVisibility === "always") {
+                return
+            }
             if (!Theme.motionActive) {
                 panelBody.opacity = 0.0
                 dockSlide.y = panel.hideOffsetY
@@ -72,6 +76,7 @@ Window {
         syncDockVisibility()
         bootReassertEarly.start()
         bootReassertLate.start()
+        bootReassertFinal.start()
     }
 
     // Crucial X11/Openbox boot fix: re-apply EWMH dock states & raise AFTER window maps
@@ -86,6 +91,7 @@ Window {
     onPanelEdgeChanged: panel.assertDockWindow()
     onWidthChanged: windowManager.updateDockStrut(panel, strutHeight, panelEdge)
     onHeightChanged: windowManager.updateDockStrut(panel, strutHeight, panelEdge)
+    onScreenChanged: panel.assertDockWindow()
     onEffectiveOpacityChanged: {
         if (panel.dockShown) panelBody.opacity = panel.effectiveOpacity
     }
@@ -117,18 +123,42 @@ Window {
             }
         }
     }
+    Timer {
+        id: bootReassertFinal
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (panel.dockShown) {
+                if (!panel.visible) panel.visible = true
+                panelBody.opacity = panel.effectiveOpacity
+                dockSlide.y = 0
+                windowManager.enforceShellStacking(true)
+            }
+        }
+    }
 
     Connections {
         target: configService
         function onUse24HourClockChanged() { panel.updateClock() }
+        function onPanelVisibilityChanged() { panel.syncDockVisibility() }
     }
 
-    // Keep dock reliably raised above newly launched or restored windows
+    // Keep dock reliably raised above desktop and newly launched, focused, or restored windows
     Connections {
         target: windowManager
         function onWindowsChanged() {
             if (panel.dockShown && panel.visible) {
-                windowManager.raiseWindow(panel)
+                windowManager.enforceShellStacking(true)
+            }
+        }
+        function onActiveWindowChanged() {
+            if (panel.dockShown && panel.visible) {
+                windowManager.enforceShellStacking(true)
+            }
+        }
+        function onCurrentWorkspaceChanged() {
+            if (panel.dockShown && panel.visible) {
+                windowManager.enforceShellStacking(true)
             }
         }
     }
@@ -149,7 +179,7 @@ Window {
         id: hideCommitTimer
         repeat: false
         onTriggered: {
-            if (!panel.dockShown) {
+            if (!panel.dockShown && configService.panelVisibility !== "always") {
                 panel.visible = false
             }
         }
@@ -216,7 +246,7 @@ Window {
         radius: panel.effectiveRadius
         color: windowManager.compositorActive ? Theme.bgPanel : Theme.bgPanelOpaque
         border.width: panel.isFloating ? 1 : 0
-        border.color: Theme.borderSubtle
+        border.color: Theme.borderStrong
         clip: true
         opacity: panel.effectiveOpacity
 
@@ -359,6 +389,35 @@ Window {
                 }
             }
 
+            // Native Krane Files quick trigger
+            Rectangle {
+                width: Theme.controlHeight
+                height: Math.min(parent.height, Theme.controlHeight)
+                radius: Theme.radiusMd
+                anchors.verticalCenter: parent.verticalCenter
+                color: shellState.filesOpen
+                    ? Theme.primarySoft
+                    : (filesMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
+                scale: filesMouse.pressed ? Theme.pressScale : 1.0
+
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                Behavior on scale { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
+
+                AppIcon {
+                    anchors.centerIn: parent
+                    iconName: "system-file-manager"
+                    size: Theme.iconSm
+                }
+
+                MouseArea {
+                    id: filesMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: shellState.togglePopup("files")
+                }
+            }
+
             Rectangle {
                 visible: configService.panelShowPinnedApps || configService.panelShowRunningApps
                 width: 1
@@ -383,8 +442,8 @@ Window {
                 id: appDockRow
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.horizontalCenter: panel.centerIcons ? parent.horizontalCenter : undefined
-                anchors.left: panel.centerIcons ? undefined : parent.left
+                anchors.horizontalCenter: (panel.centerIcons && implicitWidth <= appRegion.width) ? parent.horizontalCenter : undefined
+                anchors.left: (panel.centerIcons && implicitWidth <= appRegion.width) ? undefined : parent.left
                 spacing: 6
 
                 // Pinned applications

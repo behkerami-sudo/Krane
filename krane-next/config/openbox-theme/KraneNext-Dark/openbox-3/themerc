@@ -1,0 +1,127 @@
+# Krane Next (Dark) — Unified Flat Tablet OS Openbox 3 Theme
+# Matches Theme.qml dark tokens: charcoal titlebar, deep inactive, crimson close hover.
+# Includes custom geometric 16x16 XBM button bitmaps (iconify, max, max_toggled, close, shade, desk).
+
+# Touch-friendly generous titlebar & resize handle geometry
+border.width: 1
+window.client.padding.width: 0
+window.client.padding.height: 0
+window.handle.width: 8
+padding.width: 16
+padding.height: 12
+window.label.text.justify: left
+
+# Crisp flat borders matching Theme.qml dark mode
+window.active.border.color: #363844
+window.inactive.border.color: #262830
+window.active.title.separator.color: #282A33
+window.inactive.title.separator.color: #22242B
+
+# Active window titlebar (flat dark charcoal surface, crisp off-white ink)
+window.active.title.bg: flat solid
+window.active.title.bg.color: #1B1C22
+window.active.label.bg: parentrelative
+window.active.label.text.color: #FAFAFC
+
+# Inactive window titlebar (deeper recessed neutral surface, muted ink)
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #141519
+window.inactive.label.bg: parentrelative
+window.inactive.label.text.color: #7A7E8C
+
+# Resize handles & grips
+window.active.handle.bg: flat solid
+window.active.handle.bg.color: #1B1C22
+window.active.grip.bg: flat solid
+window.active.grip.bg.color: #363844
+window.inactive.handle.bg: flat solid
+window.inactive.handle.bg.color: #141519
+window.inactive.grip.bg: flat solid
+window.inactive.grip.bg.color: #262830
+
+# Window control buttons (flat geometric, touch-friendly padding)
+window.active.button.unpressed.bg: parentrelative
+window.active.button.unpressed.image.color: #FAFAFC
+window.active.button.hover.bg: flat solid
+window.active.button.hover.bg.color: #282A32
+window.active.button.hover.image.color: #FFFFFF
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #32343E
+window.active.button.pressed.image.color: #FFFFFF
+window.active.button.disabled.bg: parentrelative
+window.active.button.disabled.image.color: #525663
+
+window.active.button.toggled.unpressed.bg: parentrelative
+window.active.button.toggled.unpressed.image.color: #FAFAFC
+window.active.button.toggled.hover.bg: flat solid
+window.active.button.toggled.hover.bg.color: #282A32
+window.active.button.toggled.hover.image.color: #FFFFFF
+window.active.button.toggled.pressed.bg: flat solid
+window.active.button.toggled.pressed.bg.color: #32343E
+window.active.button.toggled.pressed.image.color: #FFFFFF
+
+# Close button restrained Material crimson hover & pressed
+window.active.button.close.hover.bg: flat solid
+window.active.button.close.hover.bg.color: #D32F2F
+window.active.button.close.hover.image.color: #FFFFFF
+window.active.button.close.pressed.bg: flat solid
+window.active.button.close.pressed.bg.color: #B71C1C
+window.active.button.close.pressed.image.color: #FFFFFF
+
+window.inactive.button.unpressed.bg: parentrelative
+window.inactive.button.unpressed.image.color: #7A7E8C
+window.inactive.button.hover.bg: flat solid
+window.inactive.button.hover.bg.color: #22242B
+window.inactive.button.hover.image.color: #FAFAFC
+window.inactive.button.pressed.bg: flat solid
+window.inactive.button.pressed.bg.color: #2C2E38
+window.inactive.button.pressed.image.color: #FFFFFF
+window.inactive.button.disabled.bg: parentrelative
+window.inactive.button.disabled.image.color: #464955
+
+window.inactive.button.toggled.unpressed.bg: parentrelative
+window.inactive.button.toggled.unpressed.image.color: #7A7E8C
+window.inactive.button.toggled.hover.bg: flat solid
+window.inactive.button.toggled.hover.bg.color: #22242B
+window.inactive.button.toggled.hover.image.color: #FAFAFC
+window.inactive.button.toggled.pressed.bg: flat solid
+window.inactive.button.toggled.pressed.bg.color: #2C2E38
+window.inactive.button.toggled.pressed.image.color: #FFFFFF
+
+window.inactive.button.close.hover.bg: flat solid
+window.inactive.button.close.hover.bg.color: #D32F2F
+window.inactive.button.close.hover.image.color: #FFFFFF
+
+# Openbox menus (matching flat dark tablet OS surface)
+menu.border.width: 1
+menu.border.color: #393C48
+menu.overlap.x: -4
+menu.overlap.y: 0
+menu.separator.width: 1
+menu.separator.padding.width: 12
+menu.separator.padding.height: 5
+menu.separator.color: #282A33
+menu.title.bg: flat solid
+menu.title.bg.color: #121317
+menu.title.text.color: #7A7E8C
+menu.title.text.justify: left
+menu.items.bg: flat solid
+menu.items.bg.color: #18191E
+menu.items.text.color: #FAFAFC
+menu.items.disabled.text.color: #5E6270
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #282A32
+menu.items.active.text.color: #EF5350
+menu.items.active.disabled.text.color: #5E6270
+
+# On-screen display (Alt-Tab switcher)
+osd.border.width: 1
+osd.border.color: #393C48
+osd.bg: flat solid
+osd.bg.color: #18191E
+osd.label.bg: parentrelative
+osd.label.text.color: #FAFAFC
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #D32F2F
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #2A2C35

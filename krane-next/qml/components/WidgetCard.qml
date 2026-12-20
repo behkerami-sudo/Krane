@@ -30,7 +30,7 @@ Item {
         NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut }
     }
 
-    // Flat geometric widget surface (no drop shadow, no bevel highlight)
+    // Flat geometric widget surface (no drop shadow, no bevel highlight, no unnecessary clip node)
     Rectangle {
         id: surface
         anchors.fill: parent
@@ -38,7 +38,6 @@ Item {
         color: root.contrastSurface ? Theme.tileContrastBg : Theme.bgWidget
         border.width: root.editMode ? 2 : 1
         border.color: root.editMode ? Theme.primary : (root.contrastSurface ? "transparent" : Theme.borderSubtle)
-        clip: true
 
         Item {
             id: body

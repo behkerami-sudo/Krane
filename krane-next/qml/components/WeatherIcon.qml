@@ -10,9 +10,53 @@ Item {
     property string condition: "scattered-clouds"
     property int size: 56
     property bool active: true
+    property bool previewMode: false
 
-    readonly property bool animRunning: root.active && root.visible && Theme.motionActive
+    // Smart MT8183 ambient gating:
+    // - "off": crisp static artwork (0 idle GPU/CPU repaints)
+    // - "continuous": always animates while visible & desktop is uncovered
+    // - "smart" (default): plays polished 3.2s motion bursts on appear/refresh/hover/tap
+    //   and once every 22s, dropping idle bare-desktop xrender CPU near 0%.
+    property bool burstActive: false
+    readonly property string effectiveAmbient: previewMode ? "continuous" : Theme.ambientAnimations
+    readonly property bool animRunning: root.active && root.visible && Theme.motionActive &&
+        (previewMode || Theme.desktopActive) &&
+        (effectiveAmbient === "continuous" || (effectiveAmbient === "smart" && burstActive))
     readonly property real s: Math.min(width, height) / 64.0
+
+    function triggerBurst() {
+        if (effectiveAmbient === "smart" && Theme.motionActive && root.visible && root.active) {
+            burstActive = true
+            burstStopTimer.restart()
+        }
+    }
+
+    onConditionChanged: triggerBurst()
+    onVisibleChanged: {
+        if (visible) triggerBurst()
+        else burstActive = false
+    }
+    Component.onCompleted: triggerBurst()
+
+    Timer {
+        id: burstStopTimer
+        interval: 3200
+        repeat: false
+        onTriggered: root.burstActive = false
+    }
+
+    Timer {
+        id: ambientCycleTimer
+        interval: 22000
+        repeat: true
+        running: root.active && root.visible && Theme.motionActive && !root.previewMode &&
+            Theme.desktopActive && root.effectiveAmbient === "smart"
+        onTriggered: root.triggerBurst()
+    }
+
+    HoverHandler {
+        onHoveredChanged: if (hovered) root.triggerBurst()
+    }
 
     // Normalize both new 10-condition codes and legacy aliases
     readonly property string normCond: {

@@ -60,7 +60,7 @@ Window {
             id: sidebarSlide
             x: 48
             Behavior on x {
-                NumberAnimation { duration: sidebar.closing ? Theme.animFast : Theme.animSlow; easing.type: Theme.easeOut }
+                NumberAnimation { duration: sidebar.closing ? Theme.animFast : Theme.animSheet; easing.type: sidebar.closing ? Theme.easeIn : Theme.easeEmphasized }
             }
         }
         Behavior on opacity {

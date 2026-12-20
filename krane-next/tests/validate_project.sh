@@ -18,7 +18,7 @@ fail() {
 }
 
 # 1. Shell script & PKGBUILD syntax checks
-for f in "$ROOT_DIR/config/krane-next-autostart.sh" "$ROOT_DIR/config/krane-next-session.sh" "$ROOT_DIR/PKGBUILD" "$ROOT_DIR/tests/validate_project.sh"; do
+for f in "$ROOT_DIR/config/krane-next-autostart.sh" "$ROOT_DIR/config/krane-next-session.sh" "$ROOT_DIR/config/apply-krane-theme.sh" "$ROOT_DIR/config/krane-update-helper" "$ROOT_DIR/PKGBUILD" "$ROOT_DIR/tests/validate_project.sh"; do
     if bash -n "$f"; then
         pass "bash -n $(basename "$f")"
     else
@@ -50,7 +50,7 @@ try {
         "showWindowLabels", "use24HourClock",
         "doNotDisturb", "accentColor", "wallpaperPath", "wallpaperFit",
         "wallpaperDir", "slideshowSeconds", "showWidgets", "touchMode",
-        "animationsEnabled", "animationIntensity", "animationSpeed", "reduceMotion",
+        "animationsEnabled", "ambientAnimations", "animationIntensity", "animationSpeed", "reduceMotion",
         "autoRotate", "rotation", "keyboardCommand",
         "weatherCity", "weatherCountry", "weatherLatitude", "weatherLongitude",
         "weatherUnit", "weatherRefreshMinutes", "weatherShowHighLow",
@@ -188,7 +188,7 @@ if (/wayland|layer-shell|zwlr_/i.test(cmake)) {
 
 // 2i. Verify context properties used in QML are registered in main.cpp
 const registeredProps = new Set([...mainCpp.matchAll(/setContextProperty\s*\(\s*QStringLiteral\("([^"]+)"\)/g)].map(m => m[1]));
-const knownGlobals = ["configService", "shellState", "windowManager", "appIndex", "sysStats", "notificationService", "trayService", "mprisService", "powerService", "audioService", "brightnessService", "networkService", "bluetoothService", "displayService", "keyboardService", "weatherService"];
+const knownGlobals = ["configService", "shellState", "windowManager", "appIndex", "sysStats", "notificationService", "trayService", "mprisService", "powerService", "audioService", "brightnessService", "networkService", "bluetoothService", "displayService", "keyboardService", "weatherService", "fileManager", "updateManager"];
 const missingCtx = knownGlobals.filter(g => !registeredProps.has(g));
 if (missingCtx.length === 0) ok(`All ${knownGlobals.length} QML context properties registered in main.cpp`);
 else bad("Missing context properties in main.cpp: " + missingCtx.join(", "));
@@ -223,7 +223,18 @@ const expectedBindings = [
     "configService.setWidgetSize(",
     "configService.addWidget(",
     "configService.widgetCatalog()",
-    "configService.widgetEntries()",
+    "configService.widgetList",
+    "configService.ambientAnimations",
+    "windowManager.enforceShellStacking(",
+    "fileManager.openInPcmanfm()",
+    "configService.applySystemTheme(",
+    "configService.lastSystemThemeStatus",
+    "Theme.windowActiveBar",
+    "Theme.animSheet",
+    "updateManager.checkForUpdates()",
+    "updateManager.startDownloadAndInstall()",
+    "updateManager.rollbackToPrevious()",
+    "updateManager.restartDesktop()",
     "windowManager.raiseWindow(",
     "appIndex.recentApps",
     "appIndex.groupedApps(",
@@ -233,6 +244,30 @@ const expectedBindings = [
 const missingBindings = expectedBindings.filter(b => !qmlText.includes(b));
 if (missingBindings.length === 0) ok("Key new C++/QML bindings wired in QML");
 else bad("Unwired bindings in QML: " + missingBindings.join(", "));
+
+// 2k. Verify unified Openbox Light/Dark themes (with XBM buttons), Qt QSS, and LXQt theme assets exist
+const themeAssets = [
+    "config/openbox-theme/KraneNext/openbox-3/themerc",
+    "config/openbox-theme/KraneNext/openbox-3/close.xbm",
+    "config/openbox-theme/KraneNext/openbox-3/iconify.xbm",
+    "config/openbox-theme/KraneNext/openbox-3/max.xbm",
+    "config/openbox-theme/KraneNext/openbox-3/max_toggled.xbm",
+    "config/openbox-theme/KraneNext-Dark/openbox-3/themerc",
+    "config/openbox-theme/KraneNext-Dark/openbox-3/close.xbm",
+    "config/openbox-theme/KraneNext-Dark/openbox-3/iconify.xbm",
+    "config/openbox-theme/KraneNext-Dark/openbox-3/max.xbm",
+    "config/openbox-theme/KraneNext-Dark/openbox-3/max_toggled.xbm",
+    "config/krane-next-qt.qss",
+    "config/krane-next-qt-dark.qss",
+    "config/lxqt-theme/KraneNext/lxqt-config.qss",
+    "config/lxqt-theme/KraneNext/lxqt-notificationd.qss",
+    "config/lxqt-theme/KraneNext/lxqt-runner.qss",
+    "config/lxqt-theme/KraneNext/lxqt-panel.qss",
+    "config/lxqt-theme/KraneNext/wallpaper.cfg"
+];
+const missingThemeAssets = themeAssets.filter(a => !fs.existsSync(path.join(root, a)));
+if (missingThemeAssets.length === 0) ok(`Unified OS theme assets complete (${themeAssets.length} files)`);
+else bad("Missing unified OS theme assets: " + missingThemeAssets.join(", "));
 
 console.log(`Node static checks: ${checks - fails}/${checks} passed`);
 process.exit(fails === 0 ? 0 : 1);

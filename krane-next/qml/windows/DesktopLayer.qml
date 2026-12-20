@@ -6,14 +6,37 @@ Window {
     id: desktop
     property int topReserved: 0
     property int bottomReserved: 64
+    signal desktopInteracted()
+
     visible: true
     color: Theme.bgDesktopBottom
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
     title: "Krane Next Desktop"
 
-    Component.onCompleted: {
+    function assertDesktopLayer() {
         windowManager.configureDesktopWindow(desktop)
+        if (desktop.visible) {
+            windowManager.lowerWindow(desktop)
+        }
     }
+
+    Component.onCompleted: {
+        desktop.assertDesktopLayer()
+        desktopBootTimer1.start()
+        desktopBootTimer2.start()
+        desktopBootTimer3.start()
+    }
+
+    onVisibleChanged: {
+        if (desktop.visible) {
+            desktop.assertDesktopLayer()
+        }
+    }
+
+    // Re-assert BELOW stacking after Openbox/picom finish initial mapping
+    Timer { id: desktopBootTimer1; interval: 250; repeat: false; onTriggered: desktop.assertDesktopLayer() }
+    Timer { id: desktopBootTimer2; interval: 900; repeat: false; onTriggered: desktop.assertDesktopLayer() }
+    Timer { id: desktopBootTimer3; interval: 1800; repeat: false; onTriggered: desktop.assertDesktopLayer() }
 
     // Calm flat neutral desktop canvas (no heavy gradients or glow effects)
     Rectangle {
@@ -21,15 +44,16 @@ Window {
         color: Theme.bgDesktopTop
     }
 
-    // User Wallpaper Image
+    // User Wallpaper Image (cached & scaled to display dimensions to protect 4 GB RAM)
     Image {
         anchors.fill: parent
         visible: configService.wallpaperPath.length > 0 && status === Image.Ready
         source: configService.wallpaperPath.length > 0
             ? (configService.wallpaperPath.startsWith("file://") ? configService.wallpaperPath : "file://" + configService.wallpaperPath)
             : ""
+        sourceSize: Qt.size(Math.max(1, desktop.width), Math.max(1, desktop.height))
         asynchronous: true
-        cache: false
+        cache: true
         fillMode: {
             if (configService.wallpaperFit === "fit") return Image.PreserveAspectFit
             if (configService.wallpaperFit === "stretch") return Image.Stretch
@@ -37,22 +61,24 @@ Window {
         }
     }
 
-    // Click empty desktop to close popups; right-click or touch long-press opens desktop menu
+    // Click empty desktop to close popups and reinforce dock/desktop X11 stacking order
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 550
         onPressAndHold: (mouse) => {
             shellState.closeAllPopups()
+            desktop.desktopInteracted()
             desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
             desktopMenu.y = Math.max(desktop.topReserved + 8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
             desktopMenu.open = true
         }
         onClicked: (mouse) => {
             shellState.closeAllPopups()
+            desktop.desktopInteracted()
             if (mouse.button === Qt.RightButton) {
                 desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
-                desktopMenu.y = Math.max(desktop.topReserved + 8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
+                desktopMenu.y = Math.max(desktop.topReserved + 8, Math.min(mouse.y, desktop.height - desktopMenu.bottomReserved - desktopMenu.height - 12))
                 desktopMenu.open = true
             } else {
                 desktopMenu.open = false
@@ -77,7 +103,7 @@ Window {
             spacing: 10
 
             Text {
-                text: "Widget Layout Mode — Drag to align"
+                text: "Widget Layout Mode — Drag or resize tiles"
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
@@ -109,7 +135,7 @@ Window {
         }
     }
 
-    // Dynamic Modular Desktop Widgets Layer (snaps to uniform 16px grid across rotations)
+    // Dynamic Modular Desktop Widgets Layer (single reactive source of truth: configService.widgetList)
     Item {
         id: widgetLayer
         visible: configService.showWidgets
@@ -128,7 +154,7 @@ Window {
             return Math.max(Theme.widgetMargin, Math.min(Math.max(Theme.widgetMargin, widgetLayer.width - w - Theme.widgetMargin), raw))
         }
         function clampY(normY, h) {
-            const safeNorm = (normY !== undefined && normY !== null && !isNaN(normY)) ? normY : 0.020
+            const safeNorm = (normY !== undefined && normY !== null && !isNaN(normY)) ? normY : 0.021
             const raw = Math.round(safeNorm * widgetLayer.height)
             return Math.max(Theme.widgetMargin, Math.min(Math.max(Theme.widgetMargin, widgetLayer.height - h - Theme.widgetMargin), raw))
         }
@@ -159,7 +185,8 @@ Window {
 
         Repeater {
             id: widgetRepeater
-            model: configService.widgetEntries()
+            // Bound to reactive Q_PROPERTY NOTIFY widgetListChanged (fixes live add/remove bug!)
+            model: configService.widgetList
 
             delegate: Loader {
                 id: widgetLoader
@@ -169,11 +196,14 @@ Window {
                 readonly property string instSize: modelData.size || "medium"
                 readonly property bool instEnabled: modelData.enabled !== false
 
+                property real liveNormX: (modelData.x !== undefined && modelData.x !== null) ? modelData.x : 0.0125
+                property real liveNormY: (modelData.y !== undefined && modelData.y !== null) ? modelData.y : 0.021
+
                 visible: instEnabled && sourceComponent !== null
                 sourceComponent: instEnabled ? widgetLayer.componentForType(instType) : null
 
-                x: widgetLayer.clampX(modelData.x, item ? item.width : Theme.widgetWidthForSize(instSize))
-                y: widgetLayer.clampY(modelData.y, item ? item.height : Theme.widgetHeightForSize(instSize))
+                x: widgetLayer.clampX(liveNormX, item ? item.width : Theme.widgetWidthForSize(instSize))
+                y: widgetLayer.clampY(liveNormY, item ? item.height : Theme.widgetHeightForSize(instSize))
                 z: (modelData.order || 0)
 
                 onLoaded: {
@@ -191,11 +221,21 @@ Window {
                     }
                 }
 
+                // Update geometry in-place without tearing down & reloading the widget QML tree
                 Connections {
                     target: configService
                     function onEditWidgetsChanged() {
                         if (widgetLoader.item) {
                             widgetLoader.item.editMode = configService.editWidgets
+                        }
+                    }
+                    function onWidgetGeometryChanged(widgetId, nx, ny, nw, nh) {
+                        if (widgetId !== widgetLoader.instId) return
+                        widgetLoader.liveNormX = nx
+                        widgetLoader.liveNormY = ny
+                        if (widgetLoader.item && nw > 0 && nh > 0) {
+                            widgetLoader.item.width = Math.max(Theme.widgetMinWidth, Math.min(Theme.widgetMaxWidth, nw))
+                            widgetLoader.item.height = Math.max(Theme.widgetMinHeight, Math.min(Theme.widgetMaxHeight, nh))
                         }
                     }
                 }
@@ -228,7 +268,8 @@ Window {
             { id: "toggle-keyboard", label: "On-Screen Keyboard", icon: "input-keyboard", enabled: keyboardService.available },
             { separator: true },
             { id: "open-terminal", label: "Open Terminal", icon: "utilities-terminal" },
-            { id: "open-files", label: "Open File Manager", icon: "system-file-manager" },
+            { id: "open-krane-files", label: "Open Files (Krane)", icon: "system-file-manager" },
+            { id: "open-files", label: "Open PCManFM-Qt", icon: "folder" },
             { id: "open-krane-settings", label: "Krane Settings", icon: "preferences-desktop-theme" },
             { id: "open-settings", label: "LXQt Settings", icon: "preferences-system" },
         ]
@@ -244,6 +285,7 @@ Window {
             else if (actionId === "rotate-next") displayService.rotateNext()
             else if (actionId === "toggle-keyboard") keyboardService.toggle()
             else if (actionId === "open-terminal") appIndex.launchCommand("qterminal")
+            else if (actionId === "open-krane-files") shellState.togglePopup("files")
             else if (actionId === "open-files") appIndex.launchCommand("pcmanfm-qt")
             else if (actionId === "open-krane-settings") shellState.openSettings("appearance")
             else if (actionId === "open-settings") appIndex.launchCommand("lxqt-config")

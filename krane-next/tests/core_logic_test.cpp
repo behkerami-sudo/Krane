@@ -160,8 +160,14 @@ void testPanelAndMotionHelpers()
 
     expect(isValidWidgetSize("small"), "widget size small valid");
     expect(isValidWidgetSize("medium"), "widget size medium valid");
+    expect(isValidWidgetSize("tall"), "widget size tall valid");
     expect(isValidWidgetSize("large"), "widget size large valid");
     expect(!isValidWidgetSize("huge"), "widget size invalid rejected");
+
+    expect(isValidAmbientMode("smart"), "ambient smart valid");
+    expect(isValidAmbientMode("continuous"), "ambient continuous valid");
+    expect(isValidAmbientMode("off"), "ambient off valid");
+    expect(!isValidAmbientMode("turbo"), "ambient invalid rejected");
 
     expect(isValidAnimationIntensity("subtle"), "intensity subtle valid");
     expect(isValidAnimationIntensity("balanced"), "intensity balanced valid");
@@ -273,6 +279,52 @@ void testWeatherHelpers()
     expect(wmoWeatherLabel(999) == "Broken Clouds", "WMO unknown label");
 }
 
+void testUpdaterHelpers()
+{
+    using namespace krane::utils;
+
+    expect(isValidCommitSha("abc1234"), "short 7-char sha valid");
+    expect(isValidCommitSha("0123456789abcdef0123456789abcdef01234567"), "full 40-char sha valid");
+    expect(!isValidCommitSha("abc12"), "too-short sha rejected");
+    expect(!isValidCommitSha("xyz1234"), "non-hex sha rejected");
+
+    expect(isValidReleaseTag("v0.2.1"), "release tag v0.2.1 valid");
+    expect(isValidReleaseTag("0.3.0-rc1"), "release tag prerelease valid");
+    expect(!isValidReleaseTag("../etc/passwd"), "release tag traversal rejected");
+    expect(!isValidReleaseTag("v1;rm -rf /"), "release tag shell chars rejected");
+
+    expect(isOfficialKraneRepoUrl("https://github.com/behkerami-sudo/Krane"), "official github repo valid");
+    expect(isOfficialKraneRepoUrl("https://api.github.com/repos/behkerami-sudo/Krane/releases/latest"), "official api url valid");
+    expect(isOfficialKraneRepoUrl("https://codeload.github.com/behkerami-sudo/Krane/tar.gz/main"), "official codeload url valid");
+    expect(isOfficialKraneRepoUrl("https://objects.githubusercontent.com/github-production-release-asset/123"), "github asset redirect valid");
+    expect(!isOfficialKraneRepoUrl("https://evil.example.com/behkerami-sudo/Krane"), "evil host rejected");
+    expect(!isOfficialKraneRepoUrl("https://github.com/attacker/Krane"), "wrong owner rejected");
+    expect(!isOfficialKraneRepoUrl("https://github.com/behkerami-sudo/KraneEvil"), "prefix spoof rejected");
+    expect(!isOfficialKraneRepoUrl("http://github.com/behkerami-sudo/Krane"), "http downgrade rejected");
+
+    expect(compareSemVer("0.2.0", "0.2.1") == -1, "0.2.0 < 0.2.1");
+    expect(compareSemVer("v0.3.0", "0.2.9") == 1, "v0.3.0 > 0.2.9");
+    expect(compareSemVer("v0.2.0", "0.2.0") == 0, "v0.2.0 == 0.2.0");
+    expect(compareSemVer("0.2.0-beta1", "0.2.0") == 0, "semver core equal ignores prerelease suffix");
+
+    expect(isRemoteNewer("0.2.0", "aaaaaaa", "v0.2.1", "bbbbbbb", true), "newer release detected");
+    expect(!isRemoteNewer("0.2.1", "aaaaaaa", "v0.2.0", "aaaaaaa", true), "older release not newer");
+    expect(isRemoteNewer("0.2.0", "aaaaaaa", "0.2.0", "bbbbbbb", false), "different main commit detected");
+    expect(!isRemoteNewer("0.2.0", "aaaaaaa123", "0.2.0", "aaaaaaa999", false), "same 7-char prefix not newer");
+
+    expect(hasSufficientDiskSpaceMb(1200, 600), "1200MB >= 600MB");
+    expect(!hasSufficientDiskSpaceMb(250, 600), "250MB < 600MB rejected");
+
+    expect(isSafeTarEntryPath("Krane-main/krane-next/CMakeLists.txt"), "safe relative tar path");
+    expect(!isSafeTarEntryPath("/etc/passwd"), "absolute tar path rejected");
+    expect(!isSafeTarEntryPath("Krane-main/../../etc/shadow"), "traversal tar path rejected");
+    expect(!isSafeTarEntryPath("../evil"), "leading dotdot tar path rejected");
+    expect(!isSafeTarEntryPath("C:/Windows/foo"), "drive path rejected");
+
+    expect(isSafeBuildDirName("build-v0.2.1"), "safe build dir name");
+    expect(!isSafeBuildDirName("../escape"), "traversal build dir rejected");
+}
+
 } // namespace
 
 int main()
@@ -285,6 +337,7 @@ int main()
     testCpuUsage();
     testPanelAndMotionHelpers();
     testWeatherHelpers();
+    testUpdaterHelpers();
 
     std::cout << "core_logic_test: " << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
     return (g_failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

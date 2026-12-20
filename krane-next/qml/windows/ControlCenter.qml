@@ -78,13 +78,12 @@ Window {
         transformOrigin: Item.BottomRight
 
         Behavior on opacity {
-            NumberAnimation { duration: cc.closing ? Theme.animFast : Theme.animNormal; easing.type: Theme.easeOut }
+            NumberAnimation { duration: cc.closing ? Theme.animFast : Theme.animSheet; easing.type: Theme.easeOut }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: cc.closing ? Theme.animFast : Theme.animNormal
-                easing.type: cc.closing ? Theme.easeIn : Theme.easeSpring
-                easing.overshoot: Theme.springOvershoot * 0.55
+                duration: cc.closing ? Theme.animFast : Theme.animSheet
+                easing.type: cc.closing ? Theme.easeIn : Theme.easeEmphasized
             }
         }
 

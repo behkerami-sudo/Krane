@@ -78,6 +78,17 @@ qt_add_executable(krane-next
     src/services/KeyboardService.cpp
     src/services/WeatherService.h
     src/services/WeatherService.cpp
+    src/services/FileManagerService.h
+    src/services/FileManagerService.cpp
+
+    src/updater/GitHubClient.h
+    src/updater/GitHubClient.cpp
+    src/updater/UpdateWorker.h
+    src/updater/UpdateWorker.cpp
+    src/updater/UpdateInstaller.h
+    src/updater/UpdateInstaller.cpp
+    src/updater/UpdateManager.h
+    src/updater/UpdateManager.cpp
 )
 
 # Register QML files with flat resource aliases inside the KraneNext module
@@ -103,6 +114,7 @@ set(KRANE_QML_FILES
     qml/components/WeatherIcon.qml
     qml/components/ProgramIconTile.qml
     qml/components/WindowTitleBar.qml
+    qml/components/SystemUpdatePage.qml
     qml/windows/DesktopLayer.qml
     qml/windows/BottomPanel.qml
     qml/windows/StartDrawer.qml
@@ -110,6 +122,7 @@ set(KRANE_QML_FILES
     qml/windows/ControlCenter.qml
     qml/windows/NotificationSidebar.qml
     qml/windows/SettingsWindow.qml
+    qml/windows/FilesWindow.qml
     qml/windows/ToastOverlay.qml
     qml/windows/OsdPopup.qml
     qml/widgets/ClockWidget.qml
@@ -199,6 +212,7 @@ install(FILES config/krane-next-session.desktop
 install(PROGRAMS
     config/krane-next-autostart.sh
     config/krane-next-session.sh
+    config/apply-krane-theme.sh
     DESTINATION ${CMAKE_INSTALL_DATADIR}/krane-next
 )
 
@@ -206,11 +220,21 @@ install(FILES
     config/openbox-rc-snippet.xml
     config/picom.conf
     config/default-config.json
+    config/krane-next-qt.qss
+    config/krane-next-qt-dark.qss
     DESTINATION ${CMAKE_INSTALL_DATADIR}/krane-next
 )
 
-install(FILES config/openbox-theme/KraneNext/openbox-3/themerc
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/themes/KraneNext/openbox-3
+install(DIRECTORY config/openbox-theme/KraneNext
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/themes
+)
+
+install(DIRECTORY config/openbox-theme/KraneNext-Dark
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/themes
+)
+
+install(DIRECTORY config/lxqt-theme/KraneNext
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/lxqt/themes
 )
 
 install(FILES config/krane-next.service
@@ -219,4 +243,12 @@ install(FILES config/krane-next.service
 
 install(FILES config/90-krane-backlight.rules
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/udev/rules.d
+)
+
+install(PROGRAMS config/krane-update-helper
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/krane-next
+)
+
+install(FILES config/org.krane.next.update.policy
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions
 )

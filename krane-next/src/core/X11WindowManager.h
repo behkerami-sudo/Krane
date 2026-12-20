@@ -5,6 +5,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QTimer>
 
 #include <xcb/xcb.h>
@@ -29,6 +30,7 @@ public:
     int currentWorkspace() const override { return m_currentWorkspace; }
     int workspaceCount() const override { return m_workspaceCount; }
     quint64 activeWindowId() const override { return m_activeWindowId; }
+    bool hasMaximizedWindow() const override { return m_hasMaximizedWindow; }
 
     Q_INVOKABLE void configureDockWindow(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) override;
     Q_INVOKABLE void configureDesktopWindow(QWindow *window) override;
@@ -36,6 +38,8 @@ public:
                                             const QString &role = QStringLiteral("popup")) override;
     Q_INVOKABLE void updateDockStrut(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) override;
     Q_INVOKABLE void raiseWindow(QWindow *window) override;
+    Q_INVOKABLE void lowerWindow(QWindow *window) override;
+    Q_INVOKABLE void enforceShellStacking(bool dockShouldBeVisible) override;
 
     Q_INVOKABLE void activateOrMinimize(quint64 windowId) override;
     Q_INVOKABLE void minimizeWindow(quint64 windowId) override;
@@ -52,6 +56,7 @@ private:
     void setWindowType(xcb_window_t win, xcb_atom_t typeAtom);
     void setWindowStateAtoms(xcb_window_t win, const QList<xcb_atom_t> &atoms);
     void setStickyAllDesktops(xcb_window_t win);
+    void setNoFocusHint(xcb_window_t win);
     void sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2 = XCB_ATOM_NONE);
     void sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1 = 0, uint32_t d2 = 0, uint32_t d3 = 0);
     void ensureWindowPropertyMask(xcb_window_t win);
@@ -80,7 +85,13 @@ private:
     int m_currentWorkspace = 0;
     int m_workspaceCount = 4;
     quint64 m_activeWindowId = 0;
+    bool m_hasMaximizedWindow = false;
     bool m_compositorActive = false;
+
+    QPointer<QWindow> m_dockWindow;
+    QPointer<QWindow> m_desktopWindow;
+    int m_lastStrutSize = 0;
+    QString m_lastDockEdge = QStringLiteral("bottom");
 
     QTimer m_refreshTimer;
     bool m_pendingWorkspaces = false;

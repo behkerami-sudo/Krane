@@ -15,6 +15,7 @@ class ShellState : public QObject {
     Q_PROPERTY(bool controlCenterOpen READ controlCenterOpen NOTIFY activePopupChanged)
     Q_PROPERTY(bool notificationsOpen READ notificationsOpen NOTIFY activePopupChanged)
     Q_PROPERTY(bool settingsOpen READ settingsOpen NOTIFY activePopupChanged)
+    Q_PROPERTY(bool filesOpen READ filesOpen NOTIFY activePopupChanged)
     Q_PROPERTY(bool anyPopupOpen READ anyPopupOpen NOTIFY activePopupChanged)
     Q_PROPERTY(QString settingsSection READ settingsSection WRITE setSettingsSection NOTIFY settingsSectionChanged)
 
@@ -34,6 +35,7 @@ public:
     bool controlCenterOpen() const { return m_activePopup == QStringLiteral("control"); }
     bool notificationsOpen() const { return m_activePopup == QStringLiteral("notifications"); }
     bool settingsOpen() const { return m_activePopup == QStringLiteral("settings"); }
+    bool filesOpen() const { return m_activePopup == QStringLiteral("files"); }
     bool anyPopupOpen() const { return !m_activePopup.isEmpty(); }
 
     QString settingsSection() const { return m_settingsSection; }

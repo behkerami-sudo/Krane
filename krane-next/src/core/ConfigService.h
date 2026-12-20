@@ -58,10 +58,12 @@ class ConfigService : public QObject {
     Q_PROPERTY(bool showWidgets READ showWidgets WRITE setShowWidgets NOTIFY showWidgetsChanged)
     Q_PROPERTY(bool editWidgets READ editWidgets WRITE setEditWidgets NOTIFY editWidgetsChanged)
     Q_PROPERTY(QVariantMap widgetState READ widgetState NOTIFY widgetStateChanged)
+    Q_PROPERTY(QVariantList widgetList READ widgetEntries NOTIFY widgetListChanged)
 
     // Tablet, display, and motion settings
     Q_PROPERTY(bool touchMode READ touchMode WRITE setTouchMode NOTIFY touchModeChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY animationsEnabledChanged)
+    Q_PROPERTY(QString ambientAnimations READ ambientAnimations WRITE setAmbientAnimations NOTIFY ambientAnimationsChanged)
     Q_PROPERTY(QString animationIntensity READ animationIntensity WRITE setAnimationIntensity NOTIFY animationIntensityChanged)
     Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY animationSpeedChanged)
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY reduceMotionChanged)
@@ -79,6 +81,7 @@ class ConfigService : public QObject {
     Q_PROPERTY(bool weatherShowHighLow READ weatherShowHighLow WRITE setWeatherShowHighLow NOTIFY weatherShowHighLowChanged)
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
+    Q_PROPERTY(QString lastSystemThemeStatus READ lastSystemThemeStatus NOTIFY systemThemeStatusChanged)
 
 public:
     explicit ConfigService(QObject *parent = nullptr);
@@ -217,6 +220,9 @@ public:
     bool animationsEnabled() const { return m_animationsEnabled; }
     void setAnimationsEnabled(bool enabled);
 
+    QString ambientAnimations() const { return m_ambientAnimations; }
+    void setAmbientAnimations(const QString &mode);
+
     QString animationIntensity() const { return m_animationIntensity; }
     void setAnimationIntensity(const QString &intensity);
 
@@ -259,16 +265,20 @@ public:
     Q_INVOKABLE void setWidgetSize(const QString &widgetId, int w, int h);
     Q_INVOKABLE void setWidgetSizePreset(const QString &widgetId, const QString &sizeKey);
     Q_INVOKABLE void setWidgetEnabled(const QString &widgetId, bool enabled);
-    Q_INVOKABLE void addWidget(const QString &widgetType);
-    Q_INVOKABLE void removeWidget(const QString &widgetId);
+    Q_INVOKABLE bool addWidget(const QString &widgetType);
+    Q_INVOKABLE bool removeWidget(const QString &widgetId);
     Q_INVOKABLE void moveWidgetOrder(const QString &widgetId, int delta);
     Q_INVOKABLE void setWidgetOption(const QString &widgetId, const QString &key, const QVariant &value);
     Q_INVOKABLE QVariantList widgetCatalog() const;
     Q_INVOKABLE QVariantList widgetEntries() const;
     Q_INVOKABLE QVariantMap widgetConfig(const QString &widgetId) const;
     Q_INVOKABLE bool isWidgetEnabled(const QString &widgetId) const;
+    Q_INVOKABLE bool hasWidgetType(const QString &widgetType) const;
     Q_INVOKABLE void nextWallpaper();
     Q_INVOKABLE void cycleWallpaperFit();
+
+    QString lastSystemThemeStatus() const { return m_lastSystemThemeStatus; }
+    Q_INVOKABLE bool applySystemTheme(const QString &mode = QString());
 
     Q_INVOKABLE void resetAppearanceDefaults();
     Q_INVOKABLE void resetPanelDefaults();
@@ -320,9 +330,12 @@ signals:
     void showWidgetsChanged();
     void editWidgetsChanged();
     void widgetStateChanged();
+    void widgetListChanged();
+    void widgetGeometryChanged(const QString &widgetId, double x, double y, int w, int h);
 
     void touchModeChanged();
     void animationsEnabledChanged();
+    void ambientAnimationsChanged();
     void animationIntensityChanged();
     void animationSpeedChanged();
     void reduceMotionChanged();
@@ -334,6 +347,7 @@ signals:
     void weatherRefreshMinutesChanged();
     void weatherShowHighLowChanged();
     void errorChanged();
+    void systemThemeStatusChanged();
 
 private:
     void ensureDefaultWidgets();
@@ -357,28 +371,28 @@ private:
     QString m_iconTheme; // empty -> auto-detect best installed (prefers Papirus-Dark)
     int m_iconThemeRevision = 0;
 
-    // Panel / taskbar defaults
+    // Panel / taskbar defaults (refined floating centered tablet OS dock)
     QString m_panelVisibility = QStringLiteral("always");
     QString m_panelPosition = QStringLiteral("bottom");
-    int m_panelHeight = 64;
+    int m_panelHeight = 66;
     int m_panelIconSize = 28;
     double m_panelOpacity = 0.96;
-    int m_panelWidthPercent = 100;
-    bool m_panelFloating = false;
-    int m_panelHorizontalMargin = 16;
+    int m_panelWidthPercent = 94;
+    bool m_panelFloating = true;
+    int m_panelHorizontalMargin = 18;
     int m_panelBottomMargin = 10;
-    int m_panelCornerRadius = 20;
+    int m_panelCornerRadius = 22;
     bool m_panelShowRunningApps = true;
     bool m_panelShowPinnedApps = true;
     bool m_panelShowClock = true;
     bool m_panelShowLauncher = true;
     bool m_panelShowTray = true;
-    QString m_panelIconAlignment = QStringLiteral("left");
+    QString m_panelIconAlignment = QStringLiteral("center");
     bool m_panelShowActiveIndicator = true;
 
-    // Window control & title bar defaults (Windows 11-inspired touch controls)
-    int m_windowTitleBarHeight = 44;
-    int m_windowControlSize = 42;
+    // Window control & title bar defaults (touch-friendly flat OS chrome)
+    int m_windowTitleBarHeight = 46;
+    int m_windowControlSize = 44;
     bool m_windowRoundedCorners = true;
     bool m_windowCloseRedHover = true;
 
@@ -394,6 +408,7 @@ private:
     // Tablet, display & motion defaults (Balanced profile tuned for MT8183)
     bool m_touchMode = true;
     bool m_animationsEnabled = true;
+    QString m_ambientAnimations = QStringLiteral("smart");
     QString m_animationIntensity = QStringLiteral("balanced");
     double m_animationSpeed = 1.0;
     bool m_reduceMotion = false;
@@ -411,6 +426,7 @@ private:
     bool m_weatherShowHighLow = true;
 
     QString m_lastError;
+    QString m_lastSystemThemeStatus;
     bool m_dirty = false;
 
     QTimer m_saveTimer;

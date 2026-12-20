@@ -1,0 +1,46 @@
+/* Krane Next LXQt Config Theme — matches Krane Settings & Theme.qml */
+QMainWindow, QDialog {
+    background: #F4F5F8;
+    color: #111216;
+}
+
+QToolBar {
+    background: #FFFFFF;
+    border-bottom: 1px solid #E3E6EE;
+    spacing: 6px;
+    padding: 4px 8px;
+}
+
+QListView {
+    background: #FFFFFF;
+    border: 1px solid #E3E6EE;
+    border-radius: 12px;
+    padding: 6px;
+}
+
+QListView::item {
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+QListView::item:selected {
+    background: #FDECEA;
+    color: #111216;
+}
+
+QPushButton {
+    background: #FFFFFF;
+    border: 1px solid #CDD2DD;
+    border-radius: 10px;
+    padding: 7px 14px;
+}
+
+QPushButton:hover {
+    background: #F0F2F6;
+}
+
+QPushButton:default {
+    background: #D32F2F;
+    border-color: #D32F2F;
+    color: #FFFFFF;
+}

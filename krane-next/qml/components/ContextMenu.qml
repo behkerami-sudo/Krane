@@ -8,9 +8,15 @@ GlassCard {
     signal itemTriggered(string actionId)
 
     visible: open
+    opacity: open ? 1.0 : 0.0
+    scale: open ? 1.0 : Theme.popupStartScale
+    transformOrigin: Item.TopLeft
     width: 268
     implicitHeight: col.implicitHeight + 14
     z: 999
+
+    Behavior on opacity { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
+    Behavior on scale { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
 
     Column {
         id: col

@@ -6,12 +6,13 @@ WidgetCard {
     id: root
     widgetId: "sysmon"
 
-    readonly property bool isSmall: sizePreset === "small" || width < 220
-    readonly property bool isLarge: sizePreset === "large" || height >= 240
+    readonly property bool isTall: sizePreset === "tall" || (width < 220 && height >= 240)
+    readonly property bool isSmall: !isTall && (sizePreset === "small" || width < 220)
+    readonly property bool isLarge: !isTall && (sizePreset === "large" || height >= 240)
 
     Column {
         anchors.fill: parent
-        spacing: root.isLarge ? 16 : 10
+        spacing: (root.isLarge || root.isTall) ? 14 : 10
 
         // Header
         Row {
@@ -24,11 +25,11 @@ WidgetCard {
                 font.pixelSize: Theme.fontXs
                 font.weight: Font.Bold
                 font.letterSpacing: 1.1
-                width: root.isSmall ? parent.width : (parent.width - 80)
+                width: (root.isSmall || root.isTall) ? parent.width : (parent.width - 80)
             }
 
             Text {
-                visible: !root.isSmall
+                visible: !root.isSmall && !root.isTall
                 text: sysStats.uptimeText
                 color: Theme.textSecondary
                 font.family: Theme.fontFamily
@@ -64,7 +65,7 @@ WidgetCard {
             }
         }
 
-        // CPU meter (medium & large)
+        // CPU meter (medium, tall & large)
         Column {
             visible: !root.isSmall
             width: parent.width
@@ -78,17 +79,17 @@ WidgetCard {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontXs
                     font.weight: Font.Medium
-                    width: 48
+                    width: 40
                 }
                 Text {
                     text: Math.round(sysStats.cpuUsage * 100) + "%"
-                        + (sysStats.temperatureC > 0 ? "  ·  " + Math.round(sysStats.temperatureC) + "°C" : "")
+                        + (!root.isTall && sysStats.temperatureC > 0 ? "  ·  " + Math.round(sysStats.temperatureC) + "°C" : "")
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontXs
                     font.weight: Font.Bold
                     horizontalAlignment: Text.AlignRight
-                    width: parent.width - 48
+                    width: parent.width - 40
                 }
             }
 
@@ -108,7 +109,7 @@ WidgetCard {
             }
         }
 
-        // Memory meter (medium & large)
+        // Memory meter (medium, tall & large)
         Column {
             visible: !root.isSmall
             width: parent.width
@@ -117,21 +118,23 @@ WidgetCard {
             Row {
                 width: parent.width
                 Text {
-                    text: "Memory"
+                    text: root.isTall ? "RAM" : "Memory"
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontXs
                     font.weight: Font.Medium
-                    width: 58
+                    width: root.isTall ? 40 : 58
                 }
                 Text {
-                    text: sysStats.memoryUsedGiB.toFixed(1) + " / " + sysStats.memoryTotalGiB.toFixed(1) + " GiB"
+                    text: root.isTall
+                        ? (Math.round(sysStats.memoryUsage * 100) + "%")
+                        : (sysStats.memoryUsedGiB.toFixed(1) + " / " + sysStats.memoryTotalGiB.toFixed(1) + " GiB")
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontXs
                     font.weight: Font.Bold
                     horizontalAlignment: Text.AlignRight
-                    width: parent.width - 58
+                    width: parent.width - (root.isTall ? 40 : 58)
                 }
             }
 
@@ -151,40 +154,41 @@ WidgetCard {
             }
         }
 
-        // Extra hardware stats on Large (2x2)
+        // Extra hardware stats on Large (2x2) & Tall (1x2)
         Rectangle {
-            visible: root.isLarge
+            visible: root.isLarge || root.isTall
             width: parent.width
             height: 1
             color: Theme.borderSubtle
         }
 
         Grid {
-            visible: root.isLarge
+            visible: root.isLarge || root.isTall
             width: parent.width
-            columns: 2
-            rowSpacing: 10
+            columns: root.isTall ? 1 : 2
+            rowSpacing: root.isTall ? 8 : 10
             columnSpacing: 14
 
             Column {
                 spacing: 2
                 Text { text: "TEMPERATURE"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
-                Text { text: sysStats.temperatureC > 0 ? (Math.round(sysStats.temperatureC) + " °C") : "N/A"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
+                Text { text: sysStats.temperatureC > 0 ? (Math.round(sysStats.temperatureC) + " °C") : "N/A"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: root.isTall ? Theme.fontMd : Theme.fontLg; font.weight: Font.DemiBold }
             }
             Column {
                 spacing: 2
                 Text { text: "UPTIME"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
-                Text { text: sysStats.uptimeText; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
+                Text { text: sysStats.uptimeText; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: root.isTall ? Theme.fontMd : Theme.fontLg; font.weight: Font.DemiBold }
             }
             Column {
+                visible: !root.isTall
                 spacing: 2
                 Text { text: "MEMORY %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
                 Text { text: Math.round(sysStats.memoryUsage * 100) + "%"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
             }
             Column {
                 spacing: 2
-                Text { text: "TARGET"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
-                Text { text: "MT8183 ARM64"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                Text { text: "SHELL RAM"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                Text { text: sysStats.rssMemoryMb.toFixed(0) + " MB"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
             }
         }
     }

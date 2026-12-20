@@ -1,67 +1,66 @@
-# Krane Next — Flat Material Geometric Openbox 3 Theme
-# Inspired by Windows 11 touch-friendly controls with black/white/gray/restrained red palette.
-# Install to ~/.themes/KraneNext/openbox-3/themerc (or /usr/share/themes/KraneNext/openbox-3/themerc)
-# and select "KraneNext" in Openbox rc.xml <theme><name>KraneNext</name></theme>.
+# Krane Next (Light) — Unified Flat Tablet OS Openbox 3 Theme
+# Matches Theme.qml light tokens: white titlebar, cool neutral inactive, crimson close hover.
+# Includes custom geometric 16x16 XBM button bitmaps (iconify, max, max_toggled, close, shade, desk).
 
-# Touch-friendly generous titlebar geometry
+# Touch-friendly generous titlebar & resize handle geometry
 border.width: 1
 window.client.padding.width: 0
 window.client.padding.height: 0
-window.handle.width: 4
-padding.width: 12
-padding.height: 10
+window.handle.width: 8
+padding.width: 16
+padding.height: 12
 window.label.text.justify: left
 
-# Crisp flat borders
-window.active.border.color: #CECED6
-window.inactive.border.color: #E2E2E7
-window.active.title.separator.color: #E2E2E7
-window.inactive.title.separator.color: #E2E2E7
+# Crisp flat borders matching Theme.qml
+window.active.border.color: #CFD4DF
+window.inactive.border.color: #E1E4EC
+window.active.title.separator.color: #E3E6EE
+window.inactive.title.separator.color: #E3E6EE
 
-# Active window titlebar (flat white surface, deep black ink)
+# Active window titlebar (pure flat white surface, deep charcoal ink)
 window.active.title.bg: flat solid
 window.active.title.bg.color: #FFFFFF
 window.active.label.bg: parentrelative
-window.active.label.text.color: #111113
+window.active.label.text.color: #111216
 
-# Inactive window titlebar (subtle light gray surface, muted ink)
+# Inactive window titlebar (calm cool gray surface, muted ink)
 window.inactive.title.bg: flat solid
-window.inactive.title.bg.color: #F4F4F6
+window.inactive.title.bg.color: #F2F3F7
 window.inactive.label.bg: parentrelative
-window.inactive.label.text.color: #71717A
+window.inactive.label.text.color: #6E7382
 
-# Handles and grips
+# Resize handles & grips
 window.active.handle.bg: flat solid
 window.active.handle.bg.color: #FFFFFF
 window.active.grip.bg: flat solid
-window.active.grip.bg.color: #E2E2E7
+window.active.grip.bg.color: #CFD4DF
 window.inactive.handle.bg: flat solid
-window.inactive.handle.bg.color: #F4F4F6
+window.inactive.handle.bg.color: #F2F3F7
 window.inactive.grip.bg: flat solid
-window.inactive.grip.bg.color: #E2E2E7
+window.inactive.grip.bg.color: #E1E4EC
 
-# Button base states (Windows 11 minimal flat styling)
+# Window control buttons (flat geometric, touch-friendly padding)
 window.active.button.unpressed.bg: parentrelative
-window.active.button.unpressed.image.color: #18181B
+window.active.button.unpressed.image.color: #18191E
 window.active.button.hover.bg: flat solid
-window.active.button.hover.bg.color: #EFEFF2
-window.active.button.hover.image.color: #111113
+window.active.button.hover.bg.color: #F0F2F6
+window.active.button.hover.image.color: #111216
 window.active.button.pressed.bg: flat solid
-window.active.button.pressed.bg.color: #E2E2E7
-window.active.button.pressed.image.color: #111113
+window.active.button.pressed.bg.color: #E3E6EE
+window.active.button.pressed.image.color: #111216
 window.active.button.disabled.bg: parentrelative
-window.active.button.disabled.image.color: #B4B4BC
+window.active.button.disabled.image.color: #B5B9C5
 
 window.active.button.toggled.unpressed.bg: parentrelative
-window.active.button.toggled.unpressed.image.color: #18181B
+window.active.button.toggled.unpressed.image.color: #18191E
 window.active.button.toggled.hover.bg: flat solid
-window.active.button.toggled.hover.bg.color: #EFEFF2
-window.active.button.toggled.hover.image.color: #111113
+window.active.button.toggled.hover.bg.color: #F0F2F6
+window.active.button.toggled.hover.image.color: #111216
 window.active.button.toggled.pressed.bg: flat solid
-window.active.button.toggled.pressed.bg.color: #E2E2E7
-window.active.button.toggled.pressed.image.color: #111113
+window.active.button.toggled.pressed.bg.color: #E3E6EE
+window.active.button.toggled.pressed.image.color: #111216
 
-# Close button restrained Material red hover
+# Close button restrained Material crimson hover & pressed
 window.active.button.close.hover.bg: flat solid
 window.active.button.close.hover.bg.color: #D32F2F
 window.active.button.close.hover.image.color: #FFFFFF
@@ -70,55 +69,59 @@ window.active.button.close.pressed.bg.color: #B71C1C
 window.active.button.close.pressed.image.color: #FFFFFF
 
 window.inactive.button.unpressed.bg: parentrelative
-window.inactive.button.unpressed.image.color: #71717A
+window.inactive.button.unpressed.image.color: #6E7382
 window.inactive.button.hover.bg: flat solid
-window.inactive.button.hover.bg.color: #E8E8EC
-window.inactive.button.hover.image.color: #111113
+window.inactive.button.hover.bg.color: #E8EAF0
+window.inactive.button.hover.image.color: #111216
 window.inactive.button.pressed.bg: flat solid
-window.inactive.button.pressed.bg.color: #DCDCE2
-window.inactive.button.pressed.image.color: #111113
+window.inactive.button.pressed.bg.color: #D9DCE5
+window.inactive.button.pressed.image.color: #111216
 window.inactive.button.disabled.bg: parentrelative
-window.inactive.button.disabled.image.color: #C4C4CC
+window.inactive.button.disabled.image.color: #C4C8D4
 
 window.inactive.button.toggled.unpressed.bg: parentrelative
-window.inactive.button.toggled.unpressed.image.color: #71717A
+window.inactive.button.toggled.unpressed.image.color: #6E7382
 window.inactive.button.toggled.hover.bg: flat solid
-window.inactive.button.toggled.hover.bg.color: #E8E8EC
-window.inactive.button.toggled.hover.image.color: #111113
+window.inactive.button.toggled.hover.bg.color: #E8EAF0
+window.inactive.button.toggled.hover.image.color: #111216
 window.inactive.button.toggled.pressed.bg: flat solid
-window.inactive.button.toggled.pressed.bg.color: #DCDCE2
-window.inactive.button.toggled.pressed.image.color: #111113
+window.inactive.button.toggled.pressed.bg.color: #D9DCE5
+window.inactive.button.toggled.pressed.image.color: #111216
 
-# Menus (matching flat Material geometric palette)
+window.inactive.button.close.hover.bg: flat solid
+window.inactive.button.close.hover.bg.color: #D32F2F
+window.inactive.button.close.hover.image.color: #FFFFFF
+
+# Openbox menus (matching flat tablet OS surface)
 menu.border.width: 1
-menu.border.color: #CECED6
+menu.border.color: #CDD2DD
 menu.overlap.x: -4
 menu.overlap.y: 0
 menu.separator.width: 1
-menu.separator.padding.width: 10
-menu.separator.padding.height: 4
-menu.separator.color: #E2E2E7
+menu.separator.padding.width: 12
+menu.separator.padding.height: 5
+menu.separator.color: #E3E6EE
 menu.title.bg: flat solid
-menu.title.bg.color: #F4F4F6
-menu.title.text.color: #71717A
+menu.title.bg.color: #F5F6F9
+menu.title.text.color: #6E7382
 menu.title.text.justify: left
 menu.items.bg: flat solid
 menu.items.bg.color: #FFFFFF
-menu.items.text.color: #111113
-menu.items.disabled.text.color: #A1A1AA
+menu.items.text.color: #111216
+menu.items.disabled.text.color: #9CA1B0
 menu.items.active.bg: flat solid
-menu.items.active.bg.color: #EFEFF2
+menu.items.active.bg.color: #F0F2F6
 menu.items.active.text.color: #D32F2F
-menu.items.active.disabled.text.color: #A1A1AA
+menu.items.active.disabled.text.color: #9CA1B0
 
-# OSD
+# On-screen display (Alt-Tab switcher)
 osd.border.width: 1
-osd.border.color: #CECED6
+osd.border.color: #CDD2DD
 osd.bg: flat solid
 osd.bg.color: #FFFFFF
 osd.label.bg: parentrelative
-osd.label.text.color: #111113
+osd.label.text.color: #111216
 osd.hilight.bg: flat solid
 osd.hilight.bg.color: #D32F2F
 osd.unhilight.bg: flat solid
-osd.unhilight.bg.color: #E2E2E7
+osd.unhilight.bg.color: #E3E6EE

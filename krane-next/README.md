@@ -35,11 +35,15 @@ sudo pacman -S --needed \
 
 ## Build & Install
 
-### CMake + Ninja
+### CMake + Ninja (use `-j1` on 4 GB RAM ARM64 Duet)
 ```bash
+# Optional backup of existing Krane Next & Openbox user configs
+mkdir -p ~/krane-backup-$(date +%Y%m%d)
+cp -a ~/.config/krane-next ~/.config/openbox ~/krane-backup-$(date +%Y%m%d)/ 2>/dev/null || true
+
 cd krane-next
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DKRANE_BUILD_TESTS=ON
-cmake --build build
+cmake --build build -j1
 ctest --test-dir build --output-on-failure
 sudo cmake --install build
 ```
@@ -65,9 +69,14 @@ makepkg -si
    ```
    (Or `1920x1200` for landscape testing.)
 2. **Use the standalone session**: Log out of Plasma 6 and pick **`Krane Next (Openbox)`** from SDDM or LightDM. Plasma 6 stays installed and untouched.
-3. **Optional Openbox keybindings & theme**: Merge entries from `/usr/share/krane-next/openbox-rc-snippet.xml` into `~/.config/openbox/rc.xml` (and set `<theme><name>KraneNext</name></theme>` to enable the flat Material geometric window title bar theme installed at `/usr/share/themes/KraneNext/openbox-3/themerc`), then run `openbox --reconfigure`.
-4. **Optional backlight fallback**: If `systemd-logind` brightness control is denied, add your user to the `video` group (`sudo usermod -aG video "$USER"`) and reboot/re-login. The installed udev rule `/usr/lib/udev/rules.d/90-krane-backlight.rules` handles group permissions.
-5. **Uninstall safely**:
+3. **Unify external LXQt / Openbox window decorations (backup-first)**:
+   ```bash
+   /usr/share/krane-next/apply-krane-theme.sh
+   ```
+   This backs up `~/.config/openbox/rc.xml` with a timestamp, activates the flat Material geometric **`KraneNext`** Openbox 3 theme (`NLIMC` title layout, `Noto Sans`), and copies `krane-next-qt.qss` into `~/.config/krane-next/` without touching KDE Plasma 6.
+4. **Optional Openbox keybindings**: Merge entries from `/usr/share/krane-next/openbox-rc-snippet.xml` into `~/.config/openbox/rc.xml`, then run `openbox --reconfigure`.
+5. **Optional backlight fallback**: If `systemd-logind` brightness control is denied, add your user to the `video` group (`sudo usermod -aG video "$USER"`) and reboot/re-login. The installed udev rule `/usr/lib/udev/rules.d/90-krane-backlight.rules` handles group permissions.
+6. **Uninstall safely**:
    - If installed via `makepkg`: `sudo pacman -R krane-next`
    - If installed via `cmake --install`: `sudo xargs rm -f < build/install_manifest.txt`
    - Optionally remove user config: `rm -rf ~/.config/krane-next`
@@ -80,6 +89,7 @@ krane-next --toggle-palette
 krane-next --toggle-control-center
 krane-next --toggle-notifications
 krane-next --toggle-settings
+krane-next --toggle-files
 krane-next --volume-up | --volume-down | --volume-mute
 krane-next --brightness-up | --brightness-down
 krane-next --rotate-next | --rotate-normal | --rotate-right | --rotate-inverted | --rotate-left
@@ -92,13 +102,34 @@ krane-next --reload-config
 ## Configuration
 
 Stored atomically in `~/.config/krane-next/config.json` (template at `/usr/share/krane-next/default-config.json`) and editable live via **Krane Settings** (`W-i`, Control Center gear button, Start Drawer footer, Desktop menu, or Command Palette):
-- **Appearance**: `colorMode` (`"dark"` [default] / `"light"` unified semantic theme system), `fontFamily` (`"Noto Sans"`), `fontSize` (`10–20`, default `15`), `fontScale` (`0.8–1.5`, default `1.0`), `iconTheme` (`""` = auto-detect, prioritizes `Papirus-Dark`/`Papirus`/`Papirus-Light` when installed), `accentColor`, `use24HourClock`, `doNotDisturb`
-- **Bottom Panel / Dock**: `panelVisibility` (`"always"` / `"auto"` / `"intelligent"` / `"never"`), `panelHeight` (`36–84`, default `64`), `panelWidthPercent` (`40–100`, default `100`), `panelFloating` (`false`), `panelHorizontalMargin` (`0–48`, default `16`), `panelBottomMargin` (`0–48`, default `10`), `panelCornerRadius` (`0–32`, default `20`), `panelShowRunningApps` (`true`), `panelShowPinnedApps` (`true`), `panelIconAlignment` (`"left"` / `"center"`), `panelShowActiveIndicator` (`true`), `showWindowLabels` (`true`), `pinnedApps`
-- **Tablet Sizing System** (10.1" FHD `1920×1200` / `1200×1920`, iPadOS-referenced): unified typography ramp (`12`/`14`/`15`/`18`/`24`/`50` px), balanced icon scale (`18`/`22`/`26`/`30` px), `44–48` logical px touch targets, `60` px toolbars, uniform `284×152` `WidgetCard` desktop widgets (`20` px radius, `16` px padding & gutter), and orientation-aware overlay clamping
-- **Motion & Animations** (MT8183 60 FPS GPU-friendly opacity/transform motion): `animationsEnabled` (`true`), `animationIntensity` (`"subtle"` / `"balanced"` [default] / `"expressive"`), `animationSpeed` (`0.5–2.0`, default `1.0`), `reduceMotion` (`false`)
+- **Appearance & Unified OS Theme**: `colorMode` (`"light"` / `"dark"` unified semantic theme system), `fontFamily` (`"Noto Sans"`), `fontSize` (`10–20`, default `15`), `fontScale` (`0.8–1.5`, default `1.0`), `iconTheme` (`""` = auto-detect, prioritizes `Papirus-Dark`/`Papirus`/`Papirus-Light` when installed), `accentColor`, `use24HourClock`, `doNotDisturb`. Sync matching **Openbox** (`KraneNext` / `KraneNext-Dark` with custom geometric 16×16 XBM button bitmaps), **LXQt** (`lxqt/themes/KraneNext`), and **Qt Widgets** (`krane-next-qt.qss` / `krane-next-qt-dark.qss`) themes via **Krane Settings → Appearance / Windows & Themes** or:
+  ```bash
+  /usr/share/krane-next/apply-krane-theme.sh --mode light   # or --mode dark
+  /usr/share/krane-next/apply-krane-theme.sh --rollback     # restore latest backup
+  ```
+  All modified user config files are backed up with timestamps under `~/.config/krane-next/backups/` and KDE Plasma 6 configs are never touched.
+- **Bottom Panel / Floating Dock**: `panelVisibility` (`"always"` / `"auto"` / `"intelligent"` / `"never"`), `panelHeight` (`36–84`, default `66`), `panelWidthPercent` (`40–100`, default `94`), `panelFloating` (`true`), `panelHorizontalMargin` (`0–48`, default `18`), `panelBottomMargin` (`0–48`, default `10`), `panelCornerRadius` (`0–32`, default `22`), `panelShowRunningApps` (`true`), `panelShowPinnedApps` (`true`), `panelIconAlignment` (`"center"` / `"left"`, default `"center"`), `panelShowActiveIndicator` (`true`), `showWindowLabels` (`true`), `pinnedApps`
+- **Krane Settings (Redesigned)**: Grouped navigation sidebar (`Personalization`, `Desktop & Windows`, `System`), instant cross-section **Search Settings** filter, layered flat card hierarchy, smooth fade/slide page transitions (`Theme.animPage`), and one-tap external app theme sync.
+- **Tablet Sizing System** (10.1" FHD `1920×1200` / `1200×1920`): unified typography ramp, balanced icon scale, `44–48` logical px touch targets, flat zero-shadow Material geometric bento tiles (`small` 156×156, `medium` 328×156, `tall` 156×328, `large` 328×328, custom drag resize `148..640` × `140..480`), and orientation-aware overlay clamping
+- **Native File Manager (`--toggle-files`)**: Lightweight Qt 6/QML browser (`FilesWindow.qml` + `FileManagerService`) with locations + storage usage bars, clickable breadcrumbs, search filter, grid/list toggle, scaled async image thumbnails, inline create/rename/delete/copy/cut/paste, and one-tap **Open in PCManFM-Qt** fallback
+- **Motion & Diagnostics** (MT8183 GPU/RAM friendly): `animationsEnabled` (`true`), `ambientAnimations` (`"smart"` / `"continuous"` / `"off"`), `animationIntensity` (`"subtle"` / `"balanced"` / `"expressive"`), `animationSpeed` (`0.5–2.0`, default `1.0`), `reduceMotion` (`false`), plus live RSS memory, CPU%, render loop, compositor status, and FPS readout in **Settings → Performance**
 - **Display & Tablet**: `touchMode`, `autoRotate`, `rotation`, `keyboardCommand`
 - **Weather Widget** (Open-Meteo + offline cache at `~/.cache/krane-next/weather-cache.json`): `weatherCity`, `weatherCountry`, `weatherLatitude`, `weatherLongitude`, `weatherUnit` (`"C"` default / `"F"`), `weatherRefreshMinutes` (`10–180`, default `30`), `weatherShowHighLow` (`true`)
-- **Wallpaper & Widgets**: `wallpaperPath`, `wallpaperFit` (`crop`/`fit`/`stretch`), `wallpaperDir`, `slideshowSeconds`, `showWidgets`, `widgets` (symmetrical 2-column grid with `clock`, `weather`, `calendar`, `sysmon`, `media` enabled flags, normalized coordinates, optional `w`/`h` size, `16` px grid snapping, and one-tap **Reset Grid**)
+- **Wallpaper & Widgets**: `wallpaperPath`, `wallpaperFit` (`crop`/`fit`/`stretch`), `wallpaperDir`, `slideshowSeconds`, `showWidgets`, `widgets` (deduplicated single-source-of-truth bento grid synced live between Desktop and Settings via `configService.widgetList`)
+
+## Built-in GitHub Updater & Recovery
+
+Open **Krane Settings → System Update** to update directly from [`https://github.com/behkerami-sudo/Krane`](https://github.com/behkerami-sudo/Krane) without a terminal:
+
+1. **Check**: `GitHubClient` prefers the latest stable GitHub Release and falls back to the latest `main` branch commit when no releases exist.
+2. **Download & Validate**: Streams the official GitHub tarball to `~/.cache/krane-next/updater/`, verifies domain/redirect allowlists, SHA-256 checksum, tar entry paths (Zip Slip protection), `CMakeLists.txt` project identity, build tools, and free disk space (≥ 600 MB).
+3. **Build (`-j1`)**: Runs unprivileged `cmake --build -j1` (single-job low-RAM mode for MT8183 ~4 GB RAM), verifies the built ELF binary, runs `ctest`, and runs `qmllint` if installed. The live desktop stays running during compilation.
+4. **Install & Automatic Rollback**: After explicit confirmation in the UI, `UpdateInstaller` invokes `/usr/lib/krane-next/krane-update-helper` via Polkit (`org.krane.next.update`). The helper backs up the previous binary and system assets to `/var/lib/krane-next/backup/previous/`, installs via `cmake --install`, verifies `/usr/bin/krane-next --version`, and automatically restores the backup if install or verification fails. User configs and widgets in `~/.config/krane-next/` are never overwritten.
+5. **Manual Recovery (if ever needed)**:
+   ```bash
+   sudo /usr/lib/krane-next/krane-update-helper rollback
+   ```
+   Or tap **Rollback Previous** inside **Krane Settings → System Update**.
 
 ## Known Limitations
 

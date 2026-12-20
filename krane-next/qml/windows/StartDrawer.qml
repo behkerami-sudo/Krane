@@ -142,18 +142,18 @@ Window {
         transform: Translate { y: drawerCard.yOffset }
 
         Behavior on opacity {
-            NumberAnimation { duration: drawer.closing ? Theme.animFast : Theme.animNormal; easing.type: Theme.easeOut }
+            NumberAnimation { duration: drawer.closing ? Theme.animFast : Theme.animSheet; easing.type: Theme.easeOut }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: drawer.closing ? Theme.animFast : Theme.animNormal
-                easing.type: drawer.closing ? Theme.easeIn : Theme.easeOut
+                duration: drawer.closing ? Theme.animFast : Theme.animSheet
+                easing.type: drawer.closing ? Theme.easeIn : Theme.easeEmphasized
             }
         }
         Behavior on yOffset {
             NumberAnimation {
-                duration: drawer.closing ? Theme.animFast : Theme.animNormal
-                easing.type: drawer.closing ? Theme.easeIn : Theme.easeOut
+                duration: drawer.closing ? Theme.animFast : Theme.animSheet
+                easing.type: drawer.closing ? Theme.easeIn : Theme.easeEmphasized
             }
         }
 

@@ -11,26 +11,59 @@ Window {
     property bool closing: false
     property bool isMaximized: false
     property string activeSection: normalizeSection(shellState.settingsSection)
+    property string searchQuery: ""
     property var detectedThemes: []
     property var detectedFonts: []
     property var savedGeom: ({ x: 0, y: 0, w: 980, h: 720 })
 
-    readonly property bool compactLayout: width < 700
+    readonly property bool compactLayout: width < 720
     readonly property var accentPalette: [
-        "#D32F2F", "#18181B", "#2563EB", "#15803D", "#B45309", "#64748B"
+        "#D32F2F", "#18191E", "#2563EB", "#15803D", "#B45309", "#64748B"
     ]
     readonly property var sections: [
-        { id: "appearance", label: "Appearance", icon: "preferences-desktop-theme" },
-        { id: "wallpaper", label: "Wallpaper", icon: "preferences-desktop-wallpaper" },
-        { id: "panel", label: "Panel & Taskbar", icon: "preferences-desktop-display" },
-        { id: "windows", label: "Windows", icon: "preferences-system-windows" },
-        { id: "widgets", label: "Widgets", icon: "preferences-desktop" },
-        { id: "weather", label: "Weather", icon: "weather-few-clouds" },
-        { id: "icons", label: "Icons", icon: "preferences-desktop-icons" },
-        { id: "typography", label: "Typography", icon: "preferences-desktop-font" },
-        { id: "performance", label: "Performance", icon: "preferences-desktop-effects" },
-        { id: "about", label: "About Krane Next", icon: "help-about" }
+        { id: "appearance", group: "Personalization", label: "Appearance", icon: "preferences-desktop-theme" },
+        { id: "wallpaper", group: "Personalization", label: "Wallpaper", icon: "preferences-desktop-wallpaper" },
+        { id: "icons", group: "Personalization", label: "Icons", icon: "preferences-desktop-icons" },
+        { id: "typography", group: "Personalization", label: "Typography", icon: "preferences-desktop-font" },
+        { id: "panel", group: "Desktop & Windows", label: "Panel & Taskbar", icon: "preferences-desktop-display" },
+        { id: "windows", group: "Desktop & Windows", label: "Windows & Themes", icon: "preferences-system-windows" },
+        { id: "widgets", group: "Desktop & Windows", label: "Widgets", icon: "preferences-desktop" },
+        { id: "weather", group: "Desktop & Windows", label: "Weather", icon: "weather-few-clouds" },
+        { id: "performance", group: "System", label: "Performance", icon: "preferences-desktop-effects" },
+        { id: "update", group: "System", label: "System Update", icon: "system-software-update" },
+        { id: "about", group: "System", label: "About Krane Next", icon: "help-about" }
     ]
+    readonly property var searchIndex: [
+        { section: "appearance", title: "Color Mode (Light / Dark)", subtitle: "Switch shell palette and contrast mode", keys: "theme dark light mode color appearance" },
+        { section: "appearance", title: "Accent Color", subtitle: "Restrained crimson default and custom highlights", keys: "accent red color highlight primary" },
+        { section: "appearance", title: "Touch-Optimized Sizing", subtitle: "44–48 px hit targets for 10.1\" tablet touch", keys: "touch sizing tablet density target" },
+        { section: "appearance", title: "Sync External App Theme", subtitle: "Apply Krane Next look to Openbox, LXQt & PCManFM-Qt", keys: "openbox lxqt qt pcmanfm theme sync unified external qss" },
+        { section: "wallpaper", title: "Desktop Background & Fit", subtitle: "Choose wallpaper, crop/fit/stretch, or slideshow", keys: "wallpaper background image slideshow crop fit stretch" },
+        { section: "icons", title: "System Icon Theme", subtitle: "Choose installed icon theme for shell & apps", keys: "icon theme papirus breeze" },
+        { section: "typography", title: "Font Family, Size & Scale", subtitle: "Adjust reading comfort for 1920×1200 display", keys: "font typography text size scale noto" },
+        { section: "panel", title: "Taskbar Visibility & Auto-Hide", subtitle: "Always show, auto-hide, intelligent, or never", keys: "panel taskbar dock hide autohide always intelligent visibility" },
+        { section: "panel", title: "Floating Dock, Alignment & Opacity", subtitle: "Centered icons, floating margins, height, icon size", keys: "dock floating center left alignment opacity height radius margin" },
+        { section: "panel", title: "Panel Elements & Tray", subtitle: "Launcher, pinned apps, running labels, tray, clock", keys: "tray clock launcher pinned running labels indicator" },
+        { section: "windows", title: "Window Title Bar & Touch Controls", subtitle: "Title bar height, control width, rounded top corners", keys: "window title bar close minimize maximize red hover corners" },
+        { section: "windows", title: "Openbox & LXQt Theme Integration", subtitle: "Custom geometric window buttons & unified Qt stylesheet", keys: "openbox themerc xbm lxqt pcmanfm decoration external qss" },
+        { section: "widgets", title: "Desktop Widgets Manager", subtitle: "Add, remove, enable, reorder, resize, or reset tiles", keys: "widget bento clock calendar battery sysmon media quick drag" },
+        { section: "weather", title: "Weather City, Units & SVG Icons", subtitle: "Open-Meteo forecast, Celsius/Fahrenheit, 10 conditions", keys: "weather forecast city temperature celsius fahrenheit svg" },
+        { section: "performance", title: "Animations & Reduced Motion", subtitle: "Tune speed, intensity, and ambient widget motion", keys: "animation motion speed intensity reduce smooth ambient" },
+        { section: "performance", title: "Live Diagnostics (RAM / FPS / CPU)", subtitle: "Inspect MT8183 shell memory, render loop, and FPS", keys: "fps ram memory cpu temp diagnostics performance mt8183" },
+        { section: "performance", title: "Screen Rotation & 24-Hour Clock", subtitle: "Auto-rotate display and clock time format", keys: "rotate rotation orientation 24h clock" },
+        { section: "update", title: "Built-in GitHub Updater", subtitle: "Check releases, build ARM64, validate, install & rollback", keys: "update github release commit rollback backup version install" },
+        { section: "about", title: "System & Hardware Information", subtitle: "Krane Next v0.2.0 · Lenovo Chromebook Duet · Plasma safety", keys: "about version hardware duet krane plasma config" }
+    ]
+    readonly property var searchMatches: {
+        const q = searchQuery.trim().toLowerCase()
+        if (q.length === 0) return []
+        return searchIndex.filter(item =>
+            item.title.toLowerCase().indexOf(q) >= 0 ||
+            item.subtitle.toLowerCase().indexOf(q) >= 0 ||
+            item.keys.indexOf(q) >= 0 ||
+            item.section.indexOf(q) >= 0
+        )
+    }
     readonly property var weatherPreviewItems: [
         { cond: "clear", label: "Clear" },
         { cond: "few-clouds", label: "Few Clouds" },
@@ -60,13 +93,16 @@ Window {
         detectedFonts = configService.availableFontFamilies()
     }
 
-    function countInstancesOfType(widgetType) {
-        const list = configService.widgetEntries()
-        let n = 0
+    function widgetEntryForType(widgetType) {
+        const list = configService.widgetList
         for (let i = 0; i < list.length; ++i) {
-            if (list[i].type === widgetType) n++
+            if (list[i].type === widgetType) return list[i]
         }
-        return n
+        return null
+    }
+
+    function countInstancesOfType(widgetType) {
+        return widgetEntryForType(widgetType) ? 1 : 0
     }
 
     function widgetMeta(widgetType) {
@@ -157,7 +193,7 @@ Window {
         NumberAnimation {
             target: pageScroll
             property: "opacity"
-            from: 0.45
+            from: 0.55
             to: 1.0
             duration: Theme.animFast
             easing.type: Theme.easeOut
@@ -165,9 +201,9 @@ Window {
         NumberAnimation {
             target: pageSlide
             property: "y"
-            from: 8
+            from: 10
             to: 0
-            duration: Theme.animNormal
+            duration: Theme.animPage
             easing.type: Theme.easeOut
         }
     }
@@ -187,12 +223,12 @@ Window {
         Column {
             anchors.fill: parent
 
-            // Windows 11-inspired touch-friendly title bar
+            // Unified Krane Next touch-friendly title bar
             WindowTitleBar {
                 id: titleBar
                 width: parent.width
                 title: "Krane Settings"
-                subtitle: "Flat Material geometric shell preferences"
+                subtitle: "System preferences & unified OS theme"
                 iconName: "preferences-desktop-theme"
                 active: true
                 maximized: settingsWin.isMaximized
@@ -205,6 +241,17 @@ Window {
                 }
 
                 ActionButton {
+                    iconName: "system-software-update"
+                    text: settingsWin.compactLayout ? "" : "Updates"
+                    horizontalPadding: 10
+                    implicitHeight: 34
+                    onClicked: {
+                        settingsWin.searchQuery = ""
+                        settingsWin.activeSection = "update"
+                    }
+                }
+
+                ActionButton {
                     iconName: "preferences-system"
                     text: settingsWin.compactLayout ? "" : "LXQt"
                     horizontalPadding: 10
@@ -213,44 +260,103 @@ Window {
                 }
             }
 
-            // Compact horizontal tabs for portrait / narrow screens
-            Flickable {
+            // Compact search + horizontal tabs for portrait / narrow screens
+            Column {
                 visible: settingsWin.compactLayout
                 width: parent.width
-                height: 54
-                contentWidth: compactNavRow.implicitWidth + 24
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                spacing: 6
+                padding: 8
 
-                Row {
-                    id: compactNavRow
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: 12
-                    spacing: 6
+                Rectangle {
+                    width: parent.width - 16
+                    x: 8
+                    height: 40
+                    radius: Theme.radiusMd
+                    color: Theme.bgCard
+                    border.width: 1
+                    border.color: compactSearch.activeFocus ? Theme.primary : Theme.borderSubtle
 
-                    Repeater {
-                        model: settingsWin.sections
-                        delegate: ActionButton {
-                            required property var modelData
-                            text: modelData.label
-                            iconName: modelData.icon
-                            iconSize: Theme.iconSm
-                            active: settingsWin.activeSection === modelData.id
-                            onClicked: settingsWin.activeSection = modelData.id
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 10
+                        spacing: 8
+
+                        Text { text: "⌕"; color: Theme.textMuted; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter }
+
+                        TextInput {
+                            id: compactSearch
+                            width: parent.width - 46
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSm
+                            text: settingsWin.searchQuery
+                            onTextChanged: settingsWin.searchQuery = text
+
+                            Text {
+                                visible: parent.text.length === 0
+                                text: "Search settings..."
+                                color: Theme.textMuted
+                                font: parent.font
+                            }
+                        }
+
+                        Text {
+                            visible: settingsWin.searchQuery.length > 0
+                            text: "×"
+                            color: Theme.textSecondary
+                            font.pixelSize: 18
+                            anchors.verticalCenter: parent.verticalCenter
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -8
+                                onClicked: settingsWin.searchQuery = ""
+                            }
+                        }
+                    }
+                }
+
+                Flickable {
+                    width: parent.width
+                    height: 46
+                    contentWidth: compactNavRow.implicitWidth + 24
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: compactNavRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 12
+                        spacing: 6
+
+                        Repeater {
+                            model: settingsWin.sections
+                            delegate: ActionButton {
+                                required property var modelData
+                                text: modelData.label
+                                iconName: modelData.icon
+                                iconSize: Theme.iconSm
+                                active: settingsWin.searchQuery.length === 0 && settingsWin.activeSection === modelData.id
+                                onClicked: {
+                                    settingsWin.searchQuery = ""
+                                    settingsWin.activeSection = modelData.id
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Body: Left sidebar + Right scrollable settings view
+            // Body: Left grouped sidebar + Right calm canvas content area
             Row {
                 width: parent.width
-                height: parent.height - titleBar.height - (settingsWin.compactLayout ? 54 : 0)
+                height: parent.height - titleBar.height - (settingsWin.compactLayout ? 108 : 0)
 
                 // Sidebar navigation (landscape)
                 Rectangle {
                     visible: !settingsWin.compactLayout
-                    width: 232
+                    width: Theme.settingsSidebarWidth
                     height: parent.height
                     color: Theme.bgSidebar
 
@@ -262,74 +368,176 @@ Window {
                         color: Theme.borderSubtle
                     }
 
-                    Flickable {
+                    Column {
                         anchors.fill: parent
-                        anchors.margins: 10
-                        contentHeight: navCol.implicitHeight + 8
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
+                        anchors.margins: 12
+                        spacing: 10
 
-                        Column {
-                            id: navCol
+                        // Instant Settings Search pill
+                        Rectangle {
                             width: parent.width
-                            spacing: 4
+                            height: 42
+                            radius: Theme.radiusMd
+                            color: Theme.bgCard
+                            border.width: sideSearch.activeFocus ? 1.5 : 1
+                            border.color: sideSearch.activeFocus ? Theme.primary : Theme.borderSubtle
 
-                            Repeater {
-                                model: settingsWin.sections
-                                delegate: Rectangle {
-                                    id: navItem
-                                    required property var modelData
-                                    readonly property bool selected: settingsWin.activeSection === modelData.id
-                                    width: parent.width
-                                    height: 46
-                                    radius: Theme.radiusMd
-                                    color: selected
-                                        ? Theme.tileContrastBg
-                                        : (navMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 10
+                                spacing: 8
 
-                                    Behavior on color { ColorAnimation { duration: Theme.animInstant } }
+                                Text {
+                                    text: "⌕"
+                                    color: sideSearch.activeFocus ? Theme.primary : Theme.textMuted
+                                    font.pixelSize: 18
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
 
-                                    Rectangle {
-                                        visible: navItem.selected
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 6
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 3
-                                        height: 18
-                                        radius: 1.5
-                                        color: Theme.primary
+                                TextInput {
+                                    id: sideSearch
+                                    width: parent.width - 48
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSm
+                                    clip: true
+                                    text: settingsWin.searchQuery
+                                    onTextChanged: settingsWin.searchQuery = text
+                                    Keys.onEscapePressed: settingsWin.searchQuery = ""
+
+                                    Text {
+                                        visible: parent.text.length === 0
+                                        text: "Search settings"
+                                        color: Theme.textMuted
+                                        font: parent.font
                                     }
+                                }
 
-                                    Row {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 16
-                                        anchors.rightMargin: 10
-                                        spacing: 10
-
-                                        AppIcon {
-                                            iconName: navItem.modelData.icon
-                                            size: Theme.iconSm
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: parent.width - 30
-                                            text: navItem.modelData.label
-                                            color: navItem.selected ? Theme.tileContrastText : Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSm
-                                            font.weight: navItem.selected ? Font.DemiBold : Font.Medium
-                                            elide: Text.ElideRight
-                                        }
-                                    }
+                                Text {
+                                    visible: settingsWin.searchQuery.length > 0
+                                    text: "×"
+                                    color: Theme.textSecondary
+                                    font.pixelSize: 18
+                                    anchors.verticalCenter: parent.verticalCenter
 
                                     MouseArea {
-                                        id: navMouse
                                         anchors.fill: parent
-                                        hoverEnabled: true
+                                        anchors.margins: -8
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: settingsWin.activeSection = navItem.modelData.id
+                                        onClicked: settingsWin.searchQuery = ""
+                                    }
+                                }
+                            }
+                        }
+
+                        // Grouped category list
+                        Flickable {
+                            width: parent.width
+                            height: parent.height - 52
+                            contentHeight: navCol.implicitHeight + 8
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            Column {
+                                id: navCol
+                                width: parent.width
+                                spacing: 3
+
+                                Repeater {
+                                    model: settingsWin.sections
+                                    delegate: Column {
+                                        id: navWrap
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool showGroupHeader: index === 0 || settingsWin.sections[index - 1].group !== modelData.group
+                                        readonly property bool selected: settingsWin.searchQuery.length === 0 && settingsWin.activeSection === modelData.id
+                                        width: parent.width
+                                        spacing: 2
+
+                                        Text {
+                                            visible: navWrap.showGroupHeader
+                                            topPadding: navWrap.index === 0 ? 4 : 12
+                                            bottomPadding: 4
+                                            leftPadding: 10
+                                            text: navWrap.modelData.group.toUpperCase()
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                            font.letterSpacing: 0.9
+                                        }
+
+                                        Rectangle {
+                                            id: navItem
+                                            width: parent.width
+                                            height: 44
+                                            radius: Theme.radiusMd
+                                            color: navWrap.selected
+                                                ? Theme.bgCard
+                                                : (navMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
+                                            border.width: navWrap.selected ? 1 : 0
+                                            border.color: navWrap.selected ? Theme.borderSubtle : "transparent"
+                                            scale: navMouse.pressed ? Theme.pressScale : 1.0
+
+                                            Behavior on color { ColorAnimation { duration: Theme.animInstant } }
+                                            Behavior on scale { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
+
+                                            Rectangle {
+                                                visible: navWrap.selected
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: 5
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 3
+                                                height: 20
+                                                radius: 1.5
+                                                color: Theme.primary
+                                            }
+
+                                            Row {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 10
+                                                spacing: 10
+
+                                                Rectangle {
+                                                    width: 28
+                                                    height: 28
+                                                    radius: 8
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    color: navWrap.selected ? Theme.primarySoft : Theme.bgControl
+
+                                                    AppIcon {
+                                                        iconName: navWrap.modelData.icon
+                                                        size: 16
+                                                        anchors.centerIn: parent
+                                                    }
+                                                }
+
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width - 42
+                                                    text: navWrap.modelData.label
+                                                    color: navWrap.selected ? Theme.textPrimary : Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Theme.fontSm
+                                                    font.weight: navWrap.selected ? Font.DemiBold : Font.Medium
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: navMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    settingsWin.searchQuery = ""
+                                                    settingsWin.activeSection = navWrap.modelData.id
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -337,30 +545,165 @@ Window {
                     }
                 }
 
-                // Right scrollable content area
-                Flickable {
-                    id: pageScroll
-                    width: parent.width - (settingsWin.compactLayout ? 0 : 232)
+                // Right scrollable content canvas
+                Rectangle {
+                    width: parent.width - (settingsWin.compactLayout ? 0 : Theme.settingsSidebarWidth)
                     height: parent.height
-                    contentHeight: pageCol.implicitHeight + Theme.spaceXl * 2
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
+                    color: Theme.bgWindowCanvas
 
-                    transform: Translate { id: pageSlide; y: 0 }
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Flickable {
+                        id: pageScroll
+                        anchors.fill: parent
+                        contentHeight: pageCol.implicitHeight + Theme.spaceXl * 2
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
 
-                    Column {
-                        id: pageCol
-                        width: pageScroll.width - Theme.spaceXl * 2
-                        x: Theme.spaceXl
-                        y: Theme.spaceXl
-                        spacing: Theme.spaceMd
+                        transform: Translate { id: pageSlide; y: 0 }
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        Column {
+                            id: pageCol
+                            width: pageScroll.width - Theme.spaceXl * 2
+                            x: Theme.spaceXl
+                            y: Theme.spaceXl
+                            spacing: Theme.spaceMd
+
+                            // =================================================
+                            // 0. INSTANT SEARCH RESULTS
+                            // =================================================
+                            Column {
+                                visible: settingsWin.searchQuery.trim().length > 0
+                                width: parent.width
+                                spacing: 12
+
+                                Column {
+                                    spacing: 2
+                                    Text {
+                                        text: "Search Results"
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXl
+                                        font.weight: Font.Bold
+                                    }
+                                    Text {
+                                        text: settingsWin.searchMatches.length + " matching preference" + (settingsWin.searchMatches.length === 1 ? "" : "s") + " for \"" + settingsWin.searchQuery + "\""
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSm
+                                    }
+                                }
+
+                                Repeater {
+                                    model: settingsWin.searchMatches
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: parent.width
+                                        height: 68
+                                        radius: Theme.radiusLg
+                                        color: resMouse.containsMouse ? Theme.bgSurfaceHover : Theme.bgCard
+                                        border.width: 1
+                                        border.color: Theme.borderSubtle
+                                        scale: resMouse.pressed ? Theme.pressScale : 1.0
+
+                                        Behavior on color { ColorAnimation { duration: Theme.animInstant } }
+                                        Behavior on scale { NumberAnimation { duration: Theme.animInstant } }
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 16
+                                            anchors.rightMargin: 16
+                                            spacing: 12
+
+                                            Column {
+                                                width: parent.width - 120
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 2
+
+                                                Text {
+                                                    width: parent.width
+                                                    text: modelData.title
+                                                    color: Theme.textPrimary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Theme.fontMd
+                                                    font.weight: Font.DemiBold
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    width: parent.width
+                                                    text: modelData.subtitle
+                                                    color: Theme.textSecondary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Theme.fontXs
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                width: Math.max(78, jumpLbl.implicitWidth + 18)
+                                                height: 28
+                                                radius: 14
+                                                color: Theme.primarySoft
+                                                anchors.verticalCenter: parent.verticalCenter
+
+                                                Text {
+                                                    id: jumpLbl
+                                                    anchors.centerIn: parent
+                                                    text: modelData.section.toUpperCase()
+                                                    color: Theme.primary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.Bold
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: resMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                settingsWin.activeSection = modelData.section
+                                                settingsWin.searchQuery = ""
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: settingsWin.searchMatches.length === 0
+                                    width: parent.width
+                                    height: 112
+                                    radius: Theme.radiusLg
+                                    color: Theme.bgCard
+                                    border.width: 1
+                                    border.color: Theme.borderSubtle
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        spacing: 8
+                                        Text {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: "No matching settings found"
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontMd
+                                        }
+                                        ActionButton {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: "Clear search"
+                                            onClicked: settingsWin.searchQuery = ""
+                                        }
+                                    }
+                                }
+                            }
 
                         // =====================================================
                         // 1. APPEARANCE
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "appearance"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "appearance"
                             width: parent.width
                             spacing: 14
 
@@ -475,13 +818,76 @@ Window {
                                     }
                                 }
                             }
+
+                            // Unified External OS Theme Sync Card (Openbox + LXQt + Qt Widgets)
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: syncCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: syncCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 10
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: 12
+
+                                        Column {
+                                            width: parent.width - 178
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 2
+
+                                            Text {
+                                                text: "Unified OS Theme Sync"
+                                                color: Theme.textPrimary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontMd
+                                                font.weight: Font.DemiBold
+                                            }
+                                            Text {
+                                                width: parent.width
+                                                wrapMode: Text.Wrap
+                                                text: "Applies matching Krane Next Openbox window decorations, LXQt theme, and Qt stylesheet to PCManFM-Qt & external apps."
+                                                color: Theme.textSecondary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontXs
+                                            }
+                                        }
+
+                                        ActionButton {
+                                            text: "Apply to Apps"
+                                            active: true
+                                            width: 164
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            onClicked: configService.applySystemTheme(configService.colorMode)
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: configService.lastSystemThemeStatus.length > 0
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        text: configService.lastSystemThemeStatus
+                                        color: Theme.primary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        font.weight: Font.Medium
+                                    }
+                                }
+                            }
                         }
 
                         // =====================================================
                         // 2. WALLPAPER
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "wallpaper"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "wallpaper"
                             width: parent.width
                             spacing: 14
 
@@ -553,7 +959,7 @@ Window {
                         // 3. PANEL & TASKBAR
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "panel"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "panel"
                             width: parent.width
                             spacing: 14
 
@@ -766,7 +1172,7 @@ Window {
                         // 4. WINDOWS (Windows 11-inspired touch controls)
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "windows"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "windows"
                             width: parent.width
                             spacing: 14
 
@@ -853,13 +1259,51 @@ Window {
                                     Row { width: parent.width; Text { text: "Rounded Top Corners"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.windowRoundedCorners; onToggled: (v) => configService.windowRoundedCorners = v } }
                                     Row { width: parent.width; Text { text: "Restrained Red Close Hover"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.windowCloseRedHover; onToggled: (v) => configService.windowCloseRedHover = v } }
 
+                                    Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
+
+                                    Text {
+                                        text: "External App Decorations (Openbox + LXQt + Qt)"
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontMd
+                                        font.weight: Font.DemiBold
+                                    }
+
                                     Text {
                                         width: parent.width
                                         wrapMode: Text.Wrap
-                                        color: Theme.textMuted
+                                        color: Theme.textSecondary
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontXs
-                                        text: "Actual X11 apps use the bundled KraneNext Openbox 3 theme (/usr/share/themes/KraneNext/openbox-3/themerc). Select KraneNext in Openbox config and run openbox --reconfigure."
+                                        text: "Installs KraneNext (Light) and KraneNext-Dark Openbox themes with custom geometric XBM buttons, LXQt theme overrides, and unified Qt Widgets QSS (with timestamped backups; Plasma 6 is untouched)."
+                                    }
+
+                                    Row {
+                                        spacing: 8
+                                        ActionButton {
+                                            text: "Sync Current (" + configService.colorMode + ")"
+                                            active: true
+                                            onClicked: configService.applySystemTheme(configService.colorMode)
+                                        }
+                                        ActionButton {
+                                            text: "Sync Light"
+                                            onClicked: configService.applySystemTheme("light")
+                                        }
+                                        ActionButton {
+                                            text: "Sync Dark"
+                                            onClicked: configService.applySystemTheme("dark")
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: configService.lastSystemThemeStatus.length > 0
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        text: configService.lastSystemThemeStatus
+                                        color: Theme.primary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        font.weight: Font.Medium
                                     }
                                 }
                             }
@@ -869,7 +1313,7 @@ Window {
                         // 5. WIDGETS (Full Manager + Add Widget Gallery)
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "widgets"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "widgets"
                             width: parent.width
                             spacing: 14
 
@@ -925,7 +1369,7 @@ Window {
                                 spacing: 8
 
                                 Repeater {
-                                    model: configService.widgetEntries()
+                                    model: configService.widgetList
                                     delegate: Rectangle {
                                         id: wCard
                                         required property var modelData
@@ -993,12 +1437,13 @@ Window {
                                                 spacing: 8
 
                                                 SegmentedControl {
-                                                    width: 260
+                                                    width: 304
                                                     implicitHeight: 34
                                                     currentValue: wCard.curSize
                                                     options: [
                                                         { value: "small", label: "Small" },
                                                         { value: "medium", label: "Medium" },
+                                                        { value: "tall", label: "Tall" },
                                                         { value: "large", label: "Large" }
                                                     ]
                                                     onSelected: (v) => configService.setWidgetSizePreset(wCard.modelData.id, v)
@@ -1020,15 +1465,27 @@ Window {
                                                     }
                                                 }
                                                 ActionButton {
+                                                    text: "←"
+                                                    implicitHeight: 34
+                                                    horizontalPadding: 8
+                                                    onClicked: configService.setWidgetPosition(wCard.modelData.id, Math.max(0.0, (wCard.modelData.x || 0) - 0.04), wCard.modelData.y || 0.02)
+                                                }
+                                                ActionButton {
+                                                    text: "↑"
+                                                    implicitHeight: 34
+                                                    horizontalPadding: 8
+                                                    onClicked: configService.setWidgetPosition(wCard.modelData.id, wCard.modelData.x || 0.0125, Math.max(0.0, (wCard.modelData.y || 0) - 0.04))
+                                                }
+                                                ActionButton {
                                                     text: "→"
                                                     implicitHeight: 34
-                                                    horizontalPadding: 9
+                                                    horizontalPadding: 8
                                                     onClicked: configService.setWidgetPosition(wCard.modelData.id, Math.min(0.84, (wCard.modelData.x || 0) + 0.04), wCard.modelData.y || 0.02)
                                                 }
                                                 ActionButton {
                                                     text: "↓"
                                                     implicitHeight: 34
-                                                    horizontalPadding: 9
+                                                    horizontalPadding: 8
                                                     onClicked: configService.setWidgetPosition(wCard.modelData.id, wCard.modelData.x || 0.0125, Math.min(0.80, (wCard.modelData.y || 0) + 0.04))
                                                 }
                                             }
@@ -1051,7 +1508,9 @@ Window {
                                     delegate: Rectangle {
                                         id: catCard
                                         required property var modelData
-                                        readonly property int instCount: settingsWin.countInstancesOfType(modelData.type)
+                                        readonly property var existingEntry: settingsWin.widgetEntryForType(modelData.type)
+                                        readonly property bool isPresent: existingEntry !== null
+                                        readonly property bool isEnabled: existingEntry !== null && existingEntry.enabled !== false
                                         width: settingsWin.compactLayout ? parent.width : ((parent.width - 10) / 2)
                                         height: 92
                                         radius: Theme.radiusLg
@@ -1075,21 +1534,35 @@ Window {
 
                                             Column {
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: Math.max(80, parent.width - 138)
+                                                width: Math.max(80, parent.width - 148)
                                                 spacing: 2
 
                                                 Text { text: catCard.modelData.name; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
                                                 Text { text: catCard.modelData.description; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; wrapMode: Text.WordWrap; maximumLineCount: 2; width: parent.width }
-                                                Text { text: catCard.instCount > 0 ? (catCard.instCount + " added") : "Not added"; color: catCard.instCount > 0 ? Theme.primary : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                                Text {
+                                                    text: catCard.isEnabled ? "Added on desktop" : (catCard.isPresent ? "Added (disabled)" : "Not added")
+                                                    color: catCard.isEnabled ? Theme.primary : Theme.textMuted
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.Bold
+                                                }
                                             }
 
                                             ActionButton {
-                                                text: "Add"
-                                                active: true
+                                                text: catCard.isEnabled ? "Added" : (catCard.isPresent ? "Enable" : "Add")
+                                                active: !catCard.isEnabled
+                                                enabled: !catCard.isEnabled
+                                                opacity: enabled ? 1.0 : 0.55
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 implicitHeight: 38
                                                 horizontalPadding: 14
-                                                onClicked: configService.addWidget(catCard.modelData.type)
+                                                onClicked: {
+                                                    if (!catCard.isPresent) {
+                                                        configService.addWidget(catCard.modelData.type)
+                                                    } else if (!catCard.isEnabled) {
+                                                        configService.setWidgetEnabled(catCard.existingEntry.id, true)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1101,7 +1574,7 @@ Window {
                         // 6. WEATHER
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "weather"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "weather"
                             width: parent.width
                             spacing: 14
 
@@ -1235,6 +1708,7 @@ Window {
                                                 anchors.horizontalCenter: parent.horizontalCenter
                                                 condition: modelData.cond
                                                 size: 46
+                                                previewMode: true
                                                 active: settingsWin.visible && settingsWin.activeSection === "weather"
                                             }
                                             Text {
@@ -1255,7 +1729,7 @@ Window {
                         // 7. ICONS
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "icons"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "icons"
                             width: parent.width
                             spacing: 14
 
@@ -1309,7 +1783,7 @@ Window {
                         // 8. TYPOGRAPHY
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "typography"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "typography"
                             width: parent.width
                             spacing: 14
 
@@ -1375,7 +1849,7 @@ Window {
                         // 9. PERFORMANCE
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "performance"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "performance"
                             width: parent.width
                             spacing: 14
 
@@ -1432,24 +1906,125 @@ Window {
                                         StyledSlider { width: parent.width; showReadout: false; from: 0.5; to: 2.0; stepSize: 0.1; value: configService.animationSpeed; onUserMoved: (v) => configService.animationSpeed = v }
                                     }
 
+                                    Text { text: "Ambient Widget Motion"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.ambientAnimations
+                                        options: [
+                                            { value: "smart", label: "Smart (Recommended)" },
+                                            { value: "continuous", label: "Continuous" },
+                                            { value: "off", label: "Off (Fastest)" }
+                                        ]
+                                        onSelected: (v) => configService.ambientAnimations = v
+                                    }
+
                                     Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                                     Row { width: parent.width; Text { text: "Auto-Rotate Screen"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.autoRotate; onToggled: (v) => configService.autoRotate = v } }
                                     Row { width: parent.width; Text { text: "24-Hour Clock"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.use24HourClock; onToggled: (v) => configService.use24HourClock = v } }
                                     Text {
-                                        text: "Compositor: " + (windowManager.compositorActive ? "Active" : "Inactive (flat opaque fallback)") + "  ·  Zero blur shaders  ·  Basic render loop"
+                                        text: "Compositor: " + (windowManager.compositorActive ? "Active" : "Inactive (flat opaque fallback)") + "  ·  Zero blur shaders  ·  " + sysStats.renderLoopName + " render loop"
                                         color: Theme.textMuted
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontXs
                                     }
                                 }
                             }
+
+                            // Live Lightweight Diagnostics Card (FPS meter active only while viewing this page)
+                            Rectangle {
+                                id: diagCard
+                                width: parent.width
+                                implicitHeight: diagCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                property int frameCount: 0
+                                property real elapsedSec: 0
+                                property int measuredFps: 0
+
+                                FrameAnimation {
+                                    running: settingsWin.visible && settingsWin.activeSection === "performance"
+                                    onTriggered: {
+                                        diagCard.frameCount += 1
+                                        diagCard.elapsedSec += frameTime
+                                        if (diagCard.elapsedSec >= 0.5) {
+                                            diagCard.measuredFps = Math.round(diagCard.frameCount / diagCard.elapsedSec)
+                                            diagCard.frameCount = 0
+                                            diagCard.elapsedSec = 0
+                                        }
+                                    }
+                                }
+
+                                Column {
+                                    id: diagCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 10
+
+                                    Text {
+                                        text: "LIVE DIAGNOSTICS"
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 1.1
+                                    }
+
+                                    Grid {
+                                        width: parent.width
+                                        columns: settingsWin.compactLayout ? 2 : 4
+                                        columnSpacing: 12
+                                        rowSpacing: 10
+
+                                        Column {
+                                            spacing: 2
+                                            Text { text: "SHELL RAM"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                            Text { text: sysStats.rssMemoryMb.toFixed(1) + " MB"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                                        }
+                                        Column {
+                                            spacing: 2
+                                            Text { text: "RENDER LOOP"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                            Text { text: sysStats.renderLoopName; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                                        }
+                                        Column {
+                                            spacing: 2
+                                            Text { text: "SETTINGS FPS"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                            Text { text: diagCard.measuredFps > 0 ? (diagCard.measuredFps + " fps") : "—"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                                        }
+                                        Column {
+                                            spacing: 2
+                                            Text { text: "WIDGETS / APPS"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                            Text { text: configService.widgetList.length + " / " + windowManager.openAppWindowCount; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                                        }
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        text: "CPU " + Math.round(sysStats.cpuUsage * 100) + "%  ·  Temp " + (sysStats.temperatureC > 0 ? (Math.round(sysStats.temperatureC) + "°C") : "N/A") + "  ·  Desktop ambient active: " + (Theme.desktopActive ? "Yes" : "Paused")
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 9b. SYSTEM UPDATE (Built-in GitHub Updater)
+                        // =====================================================
+                        SystemUpdatePage {
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "update"
+                            width: parent.width
                         }
 
                         // =====================================================
                         // 10. ABOUT KRANE NEXT
                         // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "about"
+                            visible: settingsWin.searchQuery.trim().length === 0 && settingsWin.activeSection === "about"
                             width: parent.width
                             spacing: 14
 
@@ -1490,6 +2065,7 @@ Window {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

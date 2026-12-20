@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 #include <QTextStream>
 #include <cmath>
+#include <unistd.h>
 
 namespace krane {
 
@@ -13,6 +14,8 @@ SysStatsService::SysStatsService(QObject *parent)
     : QObject(parent)
 {
     discoverThermalPath();
+    const QString envLoop = qEnvironmentVariable("QSG_RENDER_LOOP");
+    m_renderLoopName = envLoop.isEmpty() ? QStringLiteral("auto") : envLoop;
     m_timer.setInterval(3000);
     connect(&m_timer, &QTimer::timeout, this, &SysStatsService::sample);
     sample();
@@ -73,16 +76,19 @@ void SysStatsService::sample()
     const double oldCpu = m_cpuUsage;
     const double oldMem = m_memoryUsage;
     const double oldTemp = m_temperatureC;
+    const double oldRss = m_rssMemoryMb;
     const QString oldUp = m_uptimeText;
 
     readCpu();
     readMemory();
     readTemperature();
     readUptime();
+    readSelfRss();
 
     if (std::abs(m_cpuUsage - oldCpu) >= 0.005 ||
         std::abs(m_memoryUsage - oldMem) >= 0.005 ||
         std::abs(m_temperatureC - oldTemp) >= 0.5 ||
+        std::abs(m_rssMemoryMb - oldRss) >= 0.5 ||
         m_uptimeText != oldUp) {
         emit statsChanged();
     }
@@ -178,6 +184,20 @@ void SysStatsService::readUptime()
     } else {
         m_uptimeText = QStringLiteral("%1m").arg(mins);
     }
+}
+
+void SysStatsService::readSelfRss()
+{
+    QFile file(QStringLiteral("/proc/self/statm"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
+    const QList<QByteArray> parts = file.readLine().trimmed().split(' ');
+    if (parts.size() < 2) return;
+    bool ok = false;
+    const qulonglong residentPages = parts.at(1).toULongLong(&ok);
+    if (!ok) return;
+    const long pageSize = ::sysconf(_SC_PAGESIZE);
+    if (pageSize <= 0) return;
+    m_rssMemoryMb = static_cast<double>(residentPages) * static_cast<double>(pageSize) / (1024.0 * 1024.0);
 }
 
 } // namespace krane

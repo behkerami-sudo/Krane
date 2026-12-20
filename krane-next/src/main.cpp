@@ -19,6 +19,7 @@
 #include "services/BluetoothService.h"
 #include "services/BrightnessService.h"
 #include "services/DisplayService.h"
+#include "services/FileManagerService.h"
 #include "services/KeyboardService.h"
 #include "services/MprisService.h"
 #include "services/NetworkService.h"
@@ -26,6 +27,7 @@
 #include "services/PowerService.h"
 #include "services/TrayService.h"
 #include "services/WeatherService.h"
+#include "updater/UpdateManager.h"
 
 namespace {
 
@@ -88,6 +90,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption toggleControlOpt(QStringLiteral("toggle-control-center"), QStringLiteral("Toggle Control Center"));
     const QCommandLineOption toggleNotifsOpt(QStringLiteral("toggle-notifications"), QStringLiteral("Toggle Notification Sidebar"));
     const QCommandLineOption toggleSettingsOpt(QStringLiteral("toggle-settings"), QStringLiteral("Toggle Krane Settings window"));
+    const QCommandLineOption toggleFilesOpt(QStringLiteral("toggle-files"), QStringLiteral("Toggle Krane Files window"));
     const QCommandLineOption volUpOpt(QStringLiteral("volume-up"), QStringLiteral("Increase volume by 5%"));
     const QCommandLineOption volDownOpt(QStringLiteral("volume-down"), QStringLiteral("Decrease volume by 5%"));
     const QCommandLineOption volMuteOpt(QStringLiteral("volume-mute"), QStringLiteral("Toggle audio mute"));
@@ -109,6 +112,7 @@ int main(int argc, char *argv[])
         toggleControlOpt,
         toggleNotifsOpt,
         toggleSettingsOpt,
+        toggleFilesOpt,
         volUpOpt,
         volDownOpt,
         volMuteOpt,
@@ -132,6 +136,7 @@ int main(int argc, char *argv[])
         {toggleControlOpt, QStringLiteral("toggle-control-center")},
         {toggleNotifsOpt, QStringLiteral("toggle-notifications")},
         {toggleSettingsOpt, QStringLiteral("toggle-settings")},
+        {toggleFilesOpt, QStringLiteral("toggle-files")},
         {volUpOpt, QStringLiteral("volume-up")},
         {volDownOpt, QStringLiteral("volume-down")},
         {volMuteOpt, QStringLiteral("volume-mute")},
@@ -186,6 +191,8 @@ int main(int argc, char *argv[])
     krane::DisplayService displayService;
     krane::KeyboardService keyboardService;
     krane::WeatherService weatherService;
+    krane::FileManagerService fileManager;
+    krane::UpdateManager updateManager;
 
     // Sync dynamic font and icon theme from centralized ConfigService
     auto applyAppFont = [&]() {
@@ -314,6 +321,10 @@ int main(int argc, char *argv[])
             notificationService.pushInternalNotification(QStringLiteral("Display"), QStringLiteral("Rotation Error"), displayService.lastError(), QStringLiteral("video-display"));
         }
     });
+    QObject::connect(&updateManager, &krane::UpdateManager::notificationRequested,
+                     &notificationService, [&](const QString &title, const QString &body, const QString &icon) {
+        notificationService.pushInternalNotification(QStringLiteral("Updater"), title, body, icon);
+    });
 
     // Wire IPC commands (from Openbox rc.xml keybindings or CLI invocations)
     QObject::connect(&ipcService, &krane::IpcService::commandReceived,
@@ -323,6 +334,7 @@ int main(int argc, char *argv[])
         else if (cmd == QStringLiteral("toggle-control-center")) shellState.togglePopup(QStringLiteral("control"));
         else if (cmd == QStringLiteral("toggle-notifications")) shellState.togglePopup(QStringLiteral("notifications"));
         else if (cmd == QStringLiteral("toggle-settings")) shellState.togglePopup(QStringLiteral("settings"));
+        else if (cmd == QStringLiteral("toggle-files")) shellState.togglePopup(QStringLiteral("files"));
         else if (cmd == QStringLiteral("volume-up")) audioService.changeVolume(5);
         else if (cmd == QStringLiteral("volume-down")) audioService.changeVolume(-5);
         else if (cmd == QStringLiteral("volume-mute")) audioService.toggleMute();
@@ -361,6 +373,8 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("displayService"), &displayService);
     ctx->setContextProperty(QStringLiteral("keyboardService"), &keyboardService);
     ctx->setContextProperty(QStringLiteral("weatherService"), &weatherService);
+    ctx->setContextProperty(QStringLiteral("fileManager"), &fileManager);
+    ctx->setContextProperty(QStringLiteral("updateManager"), &updateManager);
 
     QObject::connect(
         &engine,

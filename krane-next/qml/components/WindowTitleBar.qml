@@ -29,10 +29,10 @@ Item {
     width: parent ? parent.width : 640
     height: Math.max(40, barHeight)
 
-    // Subtle top surface band matching active/inactive window state (Qt 6.5-safe top rounding)
+    // Unified active/inactive titlebar surface matching Openbox KraneNext themes (Qt 6.5-safe top rounding)
     Rectangle {
         anchors.fill: parent
-        color: root.active ? Theme.bgSurface : Theme.bgSidebar
+        color: root.active ? Theme.windowActiveBar : Theme.windowInactiveBar
         radius: root.cornerRadius
 
         // Square off bottom-left and bottom-right corners cleanly without clip layers

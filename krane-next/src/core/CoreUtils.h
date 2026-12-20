@@ -338,7 +338,12 @@ inline bool isValidPanelPosition(std::string_view pos)
 
 inline bool isValidWidgetSize(std::string_view sizeKey)
 {
-    return sizeKey == "small" || sizeKey == "medium" || sizeKey == "large";
+    return sizeKey == "small" || sizeKey == "medium" || sizeKey == "tall" || sizeKey == "large";
+}
+
+inline bool isValidAmbientMode(std::string_view mode)
+{
+    return mode == "smart" || mode == "continuous" || mode == "off";
 }
 
 inline bool isValidAnimationIntensity(std::string_view intensity)
@@ -490,6 +495,170 @@ inline std::string_view wmoWeatherLabel(int code)
     case 99: return "Severe Thunderstorm";
     default: return "Broken Clouds";
     }
+}
+
+// =========================================================================
+// GitHub Updater security & comparison helpers (pure C++20, unit-tested)
+// =========================================================================
+
+inline bool isHexChar(char c)
+{
+    return std::isxdigit(static_cast<unsigned char>(c)) != 0;
+}
+
+inline bool isValidCommitSha(std::string_view sha)
+{
+    if (sha.size() < 7 || sha.size() > 40) return false;
+    for (char c : sha) {
+        if (!isHexChar(c)) return false;
+    }
+    return true;
+}
+
+inline bool isValidReleaseTag(std::string_view tag)
+{
+    if (tag.empty() || tag.size() > 64) return false;
+    if (tag.find("..") != std::string_view::npos) return false;
+    for (char c : tag) {
+        const bool ok = std::isalnum(static_cast<unsigned char>(c)) != 0
+            || c == '.' || c == '-' || c == '_' || c == '+';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+// Strictly allows only official behkerami-sudo/Krane GitHub URLs over HTTPS.
+inline bool isOfficialKraneRepoUrl(std::string_view url)
+{
+    if (url.find("..") != std::string_view::npos) return false;
+    if (url.find('\r') != std::string_view::npos || url.find('\n') != std::string_view::npos) return false;
+    static constexpr std::array<std::string_view, 4> kAllowedPrefixes = {
+        "https://github.com/behkerami-sudo/Krane",
+        "https://api.github.com/repos/behkerami-sudo/Krane",
+        "https://codeload.github.com/behkerami-sudo/Krane",
+        "https://objects.githubusercontent.com/"
+    };
+    for (std::string_view prefix : kAllowedPrefixes) {
+        if (url.size() >= prefix.size() && url.substr(0, prefix.size()) == prefix) {
+            if (url.size() == prefix.size()) return true;
+            const char next = url[prefix.size()];
+            if (prefix == "https://objects.githubusercontent.com/"
+                || next == '/' || next == '?' || next == '#') {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Parses leading X.Y.Z semver core (optionally prefixed by 'v'/'V', ignoring -prerelease/+build).
+inline bool parseSemVerCore(std::string_view raw, std::array<int, 3> &out)
+{
+    if (raw.empty()) return false;
+    std::size_t pos = 0;
+    if (raw[0] == 'v' || raw[0] == 'V') pos = 1;
+    out = {0, 0, 0};
+    int parts = 0;
+    while (parts < 3 && pos < raw.size()) {
+        const std::size_t start = pos;
+        int val = 0;
+        while (pos < raw.size() && std::isdigit(static_cast<unsigned char>(raw[pos]))) {
+            val = val * 10 + (raw[pos] - '0');
+            if (val > 1000000) return false;
+            ++pos;
+        }
+        if (pos == start) return false;
+        out[parts++] = val;
+        if (pos < raw.size() && raw[pos] == '.') {
+            ++pos;
+            continue;
+        }
+        break;
+    }
+    if (parts == 0) return false;
+    if (pos < raw.size() && raw[pos] != '-' && raw[pos] != '+') {
+        return false;
+    }
+    return true;
+}
+
+// Returns -1 if a < b, 0 if equal, +1 if a > b.
+inline int compareSemVer(std::string_view a, std::string_view b)
+{
+    std::array<int, 3> va{};
+    std::array<int, 3> vb{};
+    if (!parseSemVerCore(a, va) || !parseSemVerCore(b, vb)) {
+        return 0;
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (va[i] < vb[i]) return -1;
+        if (va[i] > vb[i]) return 1;
+    }
+    return 0;
+}
+
+inline bool isRemoteNewer(std::string_view localVersion, std::string_view localCommit,
+                          std::string_view remoteVersion, std::string_view remoteCommit,
+                          bool remoteIsRelease)
+{
+    if (remoteIsRelease && !remoteVersion.empty()) {
+        const int cmp = compareSemVer(localVersion, remoteVersion);
+        if (cmp != 0) return cmp < 0;
+    }
+    if (isValidCommitSha(remoteCommit)) {
+        if (!isValidCommitSha(localCommit)) {
+            return true;
+        }
+        const std::size_t len = (localCommit.size() < remoteCommit.size())
+            ? localCommit.size()
+            : remoteCommit.size();
+        const std::size_t cmpLen = (len >= 7) ? 7 : len;
+        for (std::size_t i = 0; i < cmpLen; ++i) {
+            if (std::tolower(static_cast<unsigned char>(localCommit[i]))
+                != std::tolower(static_cast<unsigned char>(remoteCommit[i]))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+inline bool hasSufficientDiskSpaceMb(long long availableMb, long long requiredMb = 600)
+{
+    return availableMb >= requiredMb && requiredMb > 0;
+}
+
+// Guards tar archive entry names against absolute paths and '..' traversal (Zip Slip).
+inline bool isSafeTarEntryPath(std::string_view entry)
+{
+    if (entry.empty()) return false;
+    if (entry[0] == '/' || entry[0] == '\\') return false;
+    if (entry.find('\0') != std::string_view::npos) return false;
+    if (entry.size() >= 2 && std::isalpha(static_cast<unsigned char>(entry[0])) && entry[1] == ':') {
+        return false;
+    }
+    std::size_t start = 0;
+    while (start <= entry.size()) {
+        const std::size_t slash = entry.find('/', start);
+        const std::size_t end = (slash == std::string_view::npos) ? entry.size() : slash;
+        const std::string_view seg = entry.substr(start, end - start);
+        if (seg == "..") return false;
+        if (slash == std::string_view::npos) break;
+        start = slash + 1;
+    }
+    return true;
+}
+
+inline bool isSafeBuildDirName(std::string_view name)
+{
+    if (name.empty() || name.size() > 80) return false;
+    if (name == "." || name == "..") return false;
+    for (char c : name) {
+        const bool ok = std::isalnum(static_cast<unsigned char>(c)) != 0
+            || c == '-' || c == '_' || c == '.';
+        if (!ok) return false;
+    }
+    return true;
 }
 
 } // namespace krane::utils

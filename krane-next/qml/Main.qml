@@ -62,6 +62,8 @@ QtObject {
     property Binding fontSizeBinding: Binding { target: Theme; property: "fontBaseSize"; value: configService.fontSize }
     property Binding fontScaleBinding: Binding { target: Theme; property: "fontScale"; value: configService.fontScale }
     property Binding animBinding: Binding { target: Theme; property: "animationsEnabled"; value: configService.animationsEnabled }
+    property Binding ambientBinding: Binding { target: Theme; property: "ambientAnimations"; value: configService.ambientAnimations }
+    property Binding desktopActiveBinding: Binding { target: Theme; property: "desktopActive"; value: !windowManager.hasMaximizedWindow && !shellState.launcherOpen && !shellState.settingsOpen }
     property Binding reduceMotionBinding: Binding { target: Theme; property: "reduceMotion"; value: configService.reduceMotion }
     property Binding animIntensityBinding: Binding { target: Theme; property: "animationIntensity"; value: configService.animationIntensity }
     property Binding animSpeedBinding: Binding { target: Theme; property: "animationSpeed"; value: configService.animationSpeed }
@@ -73,6 +75,7 @@ QtObject {
         height: shell.screenH
         topReserved: shell.reservedTop
         bottomReserved: shell.reservedBottom
+        onDesktopInteracted: windowManager.enforceShellStacking(shell.dockShouldShow)
     }
 
     // Lightweight 8px edge reveal strip active only when auto/intelligent hide conceals the dock
@@ -171,6 +174,13 @@ QtObject {
     property SettingsWindow settingsWindow: SettingsWindow {
         width: Math.min(shell.isLandscape ? 980 : 780, shell.screenW - 32)
         height: Math.min(shell.isLandscape ? 720 : 860, shell.screenH - shell.reservedTop - shell.reservedBottom - 36)
+        x: shell.screenX + Math.round((shell.screenW - width) / 2)
+        y: shell.screenY + shell.reservedTop + Math.max(16, Math.round((shell.screenH - shell.reservedTop - shell.reservedBottom - height) / 2))
+    }
+
+    property FilesWindow filesWindow: FilesWindow {
+        width: Math.min(shell.isLandscape ? 1040 : 820, shell.screenW - 32)
+        height: Math.min(shell.isLandscape ? 700 : 880, shell.screenH - shell.reservedTop - shell.reservedBottom - 36)
         x: shell.screenX + Math.round((shell.screenW - width) / 2)
         y: shell.screenY + shell.reservedTop + Math.max(16, Math.round((shell.screenH - shell.reservedTop - shell.reservedBottom - height) / 2))
     }

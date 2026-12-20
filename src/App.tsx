@@ -23,6 +23,9 @@ import programsLightSnapshot from "./assets/images/krane_programs_light_17977196
 import programsDarkSnapshot from "./assets/images/krane_programs_dark_1797719680985.jpg";
 import programsFlatLightSnapshot from "./assets/images/krane_programs_flat_light_1797720069084.jpg";
 import programsFlatDarkSnapshot from "./assets/images/krane_programs_flat_dark_1797720070094.jpg";
+import bentoDesktopSnapshot from "./assets/images/krane_bento_desktop_v2_1797757843598.jpg";
+import filesWindowSnapshot from "./assets/images/krane_files_window_v2_1797757845096.jpg";
+import settingsPerfSnapshot from "./assets/images/krane_settings_perf_1797757825463.jpg";
 
 type SectionId = "snapshot" | "fixes" | "tests" | "build" | "install" | "limits";
 
@@ -272,27 +275,57 @@ const FIX_GROUPS: FixGroup[] = [
       },
     ],
   },
+  {
+    category: "Panel Stacking, Bento Widgets, Native Files & Diagnostics",
+    items: [
+      {
+        target: "picom.conf, X11WindowManager, DesktopLayer & BottomPanel",
+        summary:
+          "Fixed disappearing bottom panel by disabling unredir-if-possible in picom.conf, setting WM_HINTS input=0 on the dock, adding post-map _NET_WM_STATE lowering on DesktopLayer, and re-asserting enforceShellStacking() on boot timers, window/workspace changes, and desktop clicks.",
+      },
+      {
+        target: "ConfigService, DesktopLayer & SettingsWindow",
+        summary:
+          "Added reactive widgetList Q_PROPERTY as single source of truth shared between Desktop and Settings, prevented duplicate widget instances (re-enables disabled entries instead of cloning), added tall (156x328) bento preset, 148-640 x 140-480 resize bounds, 4-way nudge buttons, and responsive tall layouts for Calendar, Battery, and System Monitor.",
+      },
+      {
+        target: "WeatherIcon, WidgetCard, SysStatsService & SettingsWindow",
+        summary:
+          "Replaced continuous idle 60 FPS animations with smart burst/cycle ambient motion (smart/continuous/off), cached scaled wallpapers, removed outer clip on WidgetCard, added RSS memory & render loop reporting, and added a Live Diagnostics card (RAM, render loop, Settings FPS, widgets/apps, CPU/Temp).",
+      },
+      {
+        target: "FileManagerService.{h,cpp} & FilesWindow.qml (new)",
+        summary:
+          "Added lightweight native Qt 6/QML file manager (--toggle-files) with sidebar places + storage bars, clickable breadcrumbs, search filter, grid/list toggle, scaled async image thumbnails, inline create/rename/delete/copy/cut/paste, and one-tap Open in PCManFM-Qt fallback.",
+      },
+      {
+        target: "themerc, krane-next-qt.qss & apply-krane-theme.sh",
+        summary:
+          "Unified external LXQt/Openbox window decorations with touch-friendly titlebar padding/handles, flat Material geometric Qt QSS stylesheet, session-isolated QT_STYLE_OVERRIDE=Fusion, and backup-first apply-krane-theme.sh that leaves KDE Plasma 6 untouched.",
+      },
+    ],
+  },
 ];
 
 const TEST_RESULTS = [
   {
     name: "Shell & PKGBUILD syntax (bash -n)",
-    detail: "krane-next-autostart.sh, krane-next-session.sh, PKGBUILD, validate_project.sh",
+    detail: "krane-next-autostart.sh, krane-next-session.sh, apply-krane-theme.sh, PKGBUILD, validate_project.sh",
     status: "PASS",
-    count: "4 / 4",
+    count: "5 / 5",
   },
   {
     name: "Static project integrity suite (Node.js)",
     detail:
-      "JSON schema, XML balance, 85 CMake paths, 67 source/QML registrations & braces, Desktop Entry fields, 14 IPC flags, zero TODO/FIXME/Wayland deps, 16 context properties, key QML/Settings/Motion/Weather/Theme/Programs bindings",
+      "JSON schema (incl. ambientAnimations), XML balance, 94 CMake paths, 73 source/QML registrations & braces, Desktop Entry fields, 14 IPC flags, zero TODO/FIXME/Wayland deps, 17 context properties (incl. fileManager), Qt 6.5 QML audit (32 QML files)",
     status: "PASS",
     count: "12 / 12",
   },
   {
     name: "C++20 core logic unit tests (g++ 12.2.0)",
-    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests (including colorMode, panel visibility, motion clamping/duration, and weather WMO/unit/coordinate checks)",
+    detail: "Compiled with -std=c++20 -Wall -Wextra -Wpedantic -O2 and executed CoreUtils.h tests (including tall widget preset, ambientAnimations, colorMode, panel visibility, motion clamping/duration, and weather checks)",
     status: "PASS",
-    count: "133 / 133",
+    count: "164 / 164",
   },
   {
     name: "Native Qt 6 CMake build & qmllint",
@@ -324,12 +357,19 @@ sudo pacman -S --needed \\
   onboard iio-sensor-proxy \\
   papirus-icon-theme xdg-utils i3lock qt6-tools`;
 
-const CMD_CMAKE = `cd krane-next
+const CMD_CMAKE = `# Optional backup of existing user configs
+mkdir -p ~/krane-backup-$(date +%Y%m%d)
+cp -a ~/.config/krane-next ~/.config/openbox ~/krane-backup-$(date +%Y%m%d)/ 2>/dev/null || true
+
+cd krane-next
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_INSTALL_PREFIX=/usr -DKRANE_BUILD_TESTS=ON
-cmake --build build
+cmake --build build -j1
 ctest --test-dir build --output-on-failure
-sudo cmake --install build`;
+sudo cmake --install build
+
+# Optional: apply unified KraneNext Openbox theme & Qt QSS (timestamped backup)
+/usr/share/krane-next/apply-krane-theme.sh`;
 
 const CMD_MAKEPKG = `cd krane-next
 makepkg -si`;
@@ -446,9 +486,9 @@ export default function App() {
           {/* Summary metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             {[
-              { label: "Source & QML Files", value: "67 registered" },
-              { label: "Static Checks", value: "16 / 16 passed" },
-              { label: "C++20 Unit Tests", value: "133 / 133 passed" },
+              { label: "Source & QML Files", value: "73 registered" },
+              { label: "Static Checks", value: "17 / 17 passed" },
+              { label: "C++20 Unit Tests", value: "164 / 164 passed" },
               { label: "Qt 6 Native Build", value: "Not run (no Qt 6)" },
             ].map((stat) => (
               <div
@@ -491,54 +531,114 @@ export default function App() {
           {active === "snapshot" && (
             <div className="space-y-5">
               <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-xs sm:text-sm text-sky-200 leading-relaxed">
-                Concept renders generated directly from <code className="text-sky-100">Theme.qml</code> semantic &amp; spatial glass tokens and the layout of{" "}
-                <code className="text-sky-100">StartDrawer.qml</code>, <code className="text-sky-100">ProgramIconTile.qml</code>,{" "}
-                <code className="text-sky-100">WidgetCard.qml</code>, <code className="text-sky-100">CalendarWidget.qml</code>,{" "}
-                <code className="text-sky-100">WeatherWidget.qml</code>, <code className="text-sky-100">SettingsWindow.qml</code>,{" "}
-                <code className="text-sky-100">ControlCenter.qml</code>, and <code className="text-sky-100">BottomPanel.qml</code>{" "}
+                Concept renders generated directly from <code className="text-sky-100">Theme.qml</code> and the layout of{" "}
+                <code className="text-sky-100">DesktopLayer.qml</code>, <code className="text-sky-100">FilesWindow.qml</code>,{" "}
+                <code className="text-sky-100">SettingsWindow.qml</code>, <code className="text-sky-100">CalendarWidget.qml</code>,{" "}
+                <code className="text-sky-100">BatteryWidget.qml</code>, <code className="text-sky-100">SystemMonitorWidget.qml</code>,{" "}
+                <code className="text-sky-100">WeatherWidget.qml</code>, and <code className="text-sky-100">BottomPanel.qml</code>{" "}
                 (not live screenshots captured on the Duet — exact spacing, colors, and controls follow the QML source).
               </div>
+
+              {/* Latest v0.2.0 Bento / Files / Settings & Diagnostics Snapshots */}
+              <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-200">
+                    Latest — Flat Material Bento Desktop &amp; Persistent Bottom Panel
+                  </span>
+                  <span className="text-[11px] font-mono text-emerald-400">New</span>
+                </div>
+                <img
+                  src={bentoDesktopSnapshot}
+                  alt="Krane Next flat Material geometric bento desktop showing unique Clock, Quick Settings, Weather, tall Calendar, Battery, System, and Media tiles above the persistent bottom dock"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-auto block"
+                />
+                <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                  Asymmetric zero-shadow bento layout (<code className="text-slate-300">small</code>, <code className="text-slate-300">medium</code>, <code className="text-slate-300">tall</code>, <code className="text-slate-300">large</code>) backed by reactive <code className="text-slate-300">configService.widgetList</code> (zero duplicate instances) with the persistent bottom panel stacked above the desktop (<code className="text-slate-300">unredir-if-possible = false</code> + <code className="text-slate-300">enforceShellStacking()</code>).
+                </figcaption>
+              </figure>
 
               <div className="grid lg:grid-cols-2 gap-5 items-start">
                 <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
                   <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
                     <span className="text-xs font-medium text-slate-200">
-                      Latest — Flat Programs / App Library (Light Mode)
+                      Latest — Native File Manager (<code className="text-slate-300">FilesWindow.qml</code>)
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                    <span className="text-[11px] font-mono text-emerald-400">New</span>
                   </div>
                   <img
-                    src={programsFlatLightSnapshot}
-                    alt="Krane Next refined flat Programs / App Library preview in Light Mode with flat original app icons directly on the open panel, subtle 1px bordered Recently used cards, minimal segmented switcher, pill search, and calm light dock"
+                    src={filesWindowSnapshot}
+                    alt="Krane Next native flat Material geometric File Manager window with sidebar locations, storage bar, breadcrumb bar, 6 unique folder and thumbnail cards, and Open in PCManFM-Qt fallback button"
                     referrerPolicy="no-referrer"
                     className="w-full h-auto block"
                   />
                   <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
-                    Calm single translucent panel (<code className="text-slate-300">#EDF1F7</code>) with flat original icons (zero pedestals, shadows, bevels, or glows), thin <code className="text-slate-300">1 px</code> bordered Recently used cards, flat <code className="text-slate-300">Library | Favorites | Recent</code> switcher, pill Search, collapsible Favorites + <code className="text-slate-300">+</code> tile, and category rows.
+                    Lightweight <code className="text-slate-300">FileManagerService</code> + <code className="text-slate-300">FilesWindow.qml</code> (<code className="text-slate-300">--toggle-files</code>) with locations, storage usage bar, breadcrumbs, search filter, grid/list toggle, scaled async thumbnails, inline file actions, and one-tap <code className="text-slate-300">Open in PCManFM-Qt</code> fallback.
                   </figcaption>
                 </figure>
 
                 <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
                   <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
                     <span className="text-xs font-medium text-slate-200">
-                      Latest — Flat Programs / App Library (Dark Mode)
+                      Latest — Settings: Widgets Manager &amp; Live Diagnostics
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                    <span className="text-[11px] font-mono text-emerald-400">New</span>
                   </div>
                   <img
-                    src={programsFlatDarkSnapshot}
-                    alt="Krane Next refined flat Programs / App Library preview in Dark Mode with flat original icons directly on the dark slate panel, subtle 1px bordered Recently used cards, minimal footer bar, and dark rounded dock"
+                    src={settingsPerfSnapshot}
+                    alt="Krane Next Settings window showing the Widgets manager with Small/Medium/Tall/Large presets, 4-way nudge, deduplicated Add Widget Gallery (Added/Enable), and Live Diagnostics metrics"
                     referrerPolicy="no-referrer"
                     className="w-full h-auto block"
                   />
                   <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
-                    Matching flat Dark Mode (<code className="text-slate-300">#141A24</code>) relying strictly on typography, alignment, subtle tonal contrast, and whisper-thin <code className="text-slate-300">1 px</code> dividers—ideal for crisp low-overhead rendering on MT8183.
+                    Live-synced widget CRUD with <code className="text-slate-300">Small | Medium | Tall | Large</code> presets, 4-way nudge arrows, deduplicated gallery (<code className="text-slate-300">Add</code> / <code className="text-slate-300">Enable</code> / <code className="text-slate-300">Added</code>), and the MT8183 <code className="text-slate-300">LIVE DIAGNOSTICS</code> readout (Shell RSS RAM, render loop, Settings FPS, widgets/apps).
                   </figcaption>
                 </figure>
               </div>
 
               <div className="pt-2 space-y-4">
                 <div className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
+                  Programs / App Library &amp; Earlier Previews
+                </div>
+                <div className="grid lg:grid-cols-2 gap-5 items-start">
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Flat Programs / App Library (Light Mode)
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                    </div>
+                    <img
+                      src={programsFlatLightSnapshot}
+                      alt="Krane Next refined flat Programs / App Library preview in Light Mode with flat original app icons directly on the open panel, subtle 1px bordered Recently used cards, minimal segmented switcher, pill search, and calm light dock"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Calm single translucent panel (<code className="text-slate-300">#EDF1F7</code>) with flat original icons (zero pedestals, shadows, bevels, or glows), thin <code className="text-slate-300">1 px</code> bordered Recently used cards, flat <code className="text-slate-300">Library | Favorites | Recent</code> switcher, pill Search, collapsible Favorites + <code className="text-slate-300">+</code> tile, and category rows.
+                    </figcaption>
+                  </figure>
+
+                  <figure className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-200">
+                        Flat Programs / App Library (Dark Mode)
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">Clean Flat</span>
+                    </div>
+                    <img
+                      src={programsFlatDarkSnapshot}
+                      alt="Krane Next refined flat Programs / App Library preview in Dark Mode with flat original icons directly on the dark slate panel, subtle 1px bordered Recently used cards, minimal footer bar, and dark rounded dock"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
+                    <figcaption className="px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                      Matching flat Dark Mode (<code className="text-slate-300">#141A24</code>) relying strictly on typography, alignment, subtle tonal contrast, and whisper-thin <code className="text-slate-300">1 px</code> dividers—ideal for crisp low-overhead rendering on MT8183.
+                    </figcaption>
+                  </figure>
+                </div>
+
+                <div className="text-[11px] uppercase tracking-wider text-slate-500 font-medium pt-2">
                   Earlier Concept Previews
                 </div>
                 <div className="grid lg:grid-cols-2 gap-5 items-start">

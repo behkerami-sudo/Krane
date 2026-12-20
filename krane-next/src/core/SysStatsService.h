@@ -16,6 +16,8 @@ class SysStatsService : public QObject {
     Q_PROPERTY(double memoryTotalGiB READ memoryTotalGiB NOTIFY statsChanged)
     Q_PROPERTY(double temperatureC READ temperatureC NOTIFY statsChanged)
     Q_PROPERTY(QString uptimeText READ uptimeText NOTIFY statsChanged)
+    Q_PROPERTY(double rssMemoryMb READ rssMemoryMb NOTIFY statsChanged)
+    Q_PROPERTY(QString renderLoopName READ renderLoopName CONSTANT)
 
 public:
     explicit SysStatsService(QObject *parent = nullptr);
@@ -29,6 +31,8 @@ public:
     double memoryTotalGiB() const { return m_memoryTotalGiB; }
     double temperatureC() const { return m_temperatureC; }
     QString uptimeText() const { return m_uptimeText; }
+    double rssMemoryMb() const { return m_rssMemoryMb; }
+    QString renderLoopName() const { return m_renderLoopName; }
 
     Q_INVOKABLE void sample();
 
@@ -41,6 +45,7 @@ private:
     void readMemory();
     void readTemperature();
     void readUptime();
+    void readSelfRss();
     void discoverThermalPath();
 
     QTimer m_timer;
@@ -48,12 +53,14 @@ private:
     qulonglong m_prevTotal = 0;
     qulonglong m_prevIdle = 0;
     QString m_cpuThermalPath;
+    QString m_renderLoopName;
 
     double m_cpuUsage = 0.0;
     double m_memoryUsage = 0.0;
     double m_memoryUsedGiB = 0.0;
     double m_memoryTotalGiB = 0.0;
     double m_temperatureC = -1.0;
+    double m_rssMemoryMb = 0.0;
     QString m_uptimeText;
 };
 

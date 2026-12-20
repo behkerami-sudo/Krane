@@ -10,6 +10,14 @@ export DESKTOP_SESSION="krane-next"
 export QT_QPA_PLATFORM="xcb"
 export QSG_RENDER_LOOP="basic"
 export QT_QUICK_CONTROLS_STYLE="Basic"
+export QT_STYLE_OVERRIDE="Fusion"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+
+# Apply unified Krane Next Qt stylesheet to external Qt/LXQt apps ONLY inside this session.
+# Plasma 6 is completely untouched because this script runs only for "Krane Next (Openbox)".
+if command -v qt6ct >/dev/null 2>&1 && [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/qt6ct.conf" ]]; then
+    export QT_QPA_PLATFORMTHEME="qt6ct"
+fi
 
 # Ensure a user D-Bus session exists when started via startx or minimal DM.
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-run-session >/dev/null 2>&1; then

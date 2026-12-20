@@ -19,6 +19,7 @@ class WindowBackend : public QObject {
     Q_PROPERTY(int currentWorkspace READ currentWorkspace NOTIFY currentWorkspaceChanged)
     Q_PROPERTY(int workspaceCount READ workspaceCount NOTIFY workspacesChanged)
     Q_PROPERTY(quint64 activeWindowId READ activeWindowId NOTIFY activeWindowChanged)
+    Q_PROPERTY(bool hasMaximizedWindow READ hasMaximizedWindow NOTIFY windowsChanged)
     Q_PROPERTY(bool compositorActive READ compositorActive NOTIFY compositorActiveChanged)
     Q_PROPERTY(bool x11Available READ x11Available CONSTANT)
     Q_PROPERTY(QString backendName READ backendName CONSTANT)
@@ -37,6 +38,7 @@ public:
     virtual int currentWorkspace() const = 0;
     virtual int workspaceCount() const = 0;
     virtual quint64 activeWindowId() const = 0;
+    virtual bool hasMaximizedWindow() const { return false; }
 
     Q_INVOKABLE virtual void configureDockWindow(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) = 0;
     Q_INVOKABLE virtual void configureDesktopWindow(QWindow *window) = 0;
@@ -44,6 +46,8 @@ public:
                                                     const QString &role = QStringLiteral("popup")) = 0;
     Q_INVOKABLE virtual void updateDockStrut(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) = 0;
     Q_INVOKABLE virtual void raiseWindow(QWindow *window) = 0;
+    Q_INVOKABLE virtual void lowerWindow(QWindow *window) = 0;
+    Q_INVOKABLE virtual void enforceShellStacking(bool dockShouldBeVisible) = 0;
 
     Q_INVOKABLE virtual void activateOrMinimize(quint64 windowId) = 0;
     Q_INVOKABLE virtual void minimizeWindow(quint64 windowId) = 0;

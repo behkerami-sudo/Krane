@@ -135,13 +135,25 @@ void X11WindowManager::setStickyAllDesktops(xcb_window_t win)
     );
 }
 
+void X11WindowManager::setNoFocusHint(xcb_window_t win)
+{
+    if (!m_conn || win == XCB_WINDOW_NONE) return;
+    xcb_icccm_wm_hints_t hints{};
+    xcb_icccm_wm_hints_set_input(&hints, 0);
+    xcb_icccm_set_wm_hints(m_conn, win, &hints);
+}
+
 void X11WindowManager::configureDockWindow(QWindow *window, int strutSize, const QString &edge)
 {
     if (!m_ewmhReady || !window) return;
+    m_dockWindow = window;
+    m_lastStrutSize = strutSize;
+    m_lastDockEdge = edge;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     setWindowType(win, m_ewmh._NET_WM_WINDOW_TYPE_DOCK);
     setStickyAllDesktops(win);
+    setNoFocusHint(win);
 
     // Pre-map property hints for Openbox before initial mapping
     setWindowStateAtoms(win, {
@@ -172,9 +184,39 @@ void X11WindowManager::raiseWindow(QWindow *window)
     xcb_flush(m_conn);
 }
 
+void X11WindowManager::lowerWindow(QWindow *window)
+{
+    if (!m_conn || !window) return;
+    const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
+    if (win == XCB_WINDOW_NONE) return;
+    const uint32_t values[] = { XCB_STACK_MODE_BELOW };
+    xcb_configure_window(m_conn, win, XCB_CONFIG_WINDOW_STACK_MODE, values);
+    xcb_flush(m_conn);
+}
+
+void X11WindowManager::enforceShellStacking(bool dockShouldBeVisible)
+{
+    if (!m_ewmhReady) return;
+    if (m_desktopWindow && m_desktopWindow->isVisible()) {
+        const xcb_window_t dwin = static_cast<xcb_window_t>(m_desktopWindow->winId());
+        setWindowType(dwin, m_ewmh._NET_WM_WINDOW_TYPE_DESKTOP);
+        sendWindowStateClientMessage(dwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_BELOW, m_ewmh._NET_WM_STATE_STICKY);
+        lowerWindow(m_desktopWindow);
+    }
+    if (dockShouldBeVisible && m_dockWindow && m_dockWindow->isVisible()) {
+        const xcb_window_t pwin = static_cast<xcb_window_t>(m_dockWindow->winId());
+        setWindowType(pwin, m_ewmh._NET_WM_WINDOW_TYPE_DOCK);
+        sendWindowStateClientMessage(pwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_ABOVE, m_ewmh._NET_WM_STATE_STICKY);
+        raiseWindow(m_dockWindow);
+        updateDockStrut(m_dockWindow, m_lastStrutSize, m_lastDockEdge);
+    }
+}
+
 void X11WindowManager::updateDockStrut(QWindow *window, int strutSize, const QString &edge)
 {
     if (!m_ewmhReady || !m_screen || !window) return;
+    m_lastStrutSize = strutSize;
+    m_lastDockEdge = edge;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
@@ -238,6 +280,7 @@ void X11WindowManager::updateDockStrut(QWindow *window, int strutSize, const QSt
 void X11WindowManager::configureDesktopWindow(QWindow *window)
 {
     if (!m_ewmhReady || !window) return;
+    m_desktopWindow = window;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     setWindowType(win, m_ewmh._NET_WM_WINDOW_TYPE_DESKTOP);
@@ -248,6 +291,15 @@ void X11WindowManager::configureDesktopWindow(QWindow *window)
         m_ewmh._NET_WM_STATE_SKIP_TASKBAR,
         m_ewmh._NET_WM_STATE_SKIP_PAGER,
     });
+
+    // Crucial X11/Openbox fix: send post-map BELOW ClientMessage and lower the desktop window
+    // so it can never cover the bottom panel or normal windows after boot or click.
+    if (window->isVisible()) {
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_STICKY);
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_BELOW);
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_SKIP_TASKBAR, m_ewmh._NET_WM_STATE_SKIP_PAGER);
+        lowerWindow(window);
+    }
 
     xcb_flush(m_conn);
 }
@@ -536,7 +588,21 @@ void X11WindowManager::updateWindowList()
     if (wsCountChanged) {
         emit workspacesChanged();
     }
-    if (out != m_windows) {
+    bool hasMax = false;
+    for (const QVariant &v : out) {
+        const QVariantMap wm = v.toMap();
+        const int ws = wm.value(QStringLiteral("desktop")).toInt();
+        if ((ws == -1 || ws == m_currentWorkspace) &&
+            !wm.value(QStringLiteral("minimized")).toBool() &&
+            wm.value(QStringLiteral("maximized")).toBool()) {
+            hasMax = true;
+            break;
+        }
+    }
+    const bool maxChanged = (hasMax != m_hasMaximizedWindow);
+    m_hasMaximizedWindow = hasMax;
+
+    if (out != m_windows || maxChanged) {
         m_windows = out;
         emit windowsChanged();
     }

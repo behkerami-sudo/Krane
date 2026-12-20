@@ -1,0 +1,32 @@
+/* Krane Next LXQt Runner Fallback Theme */
+#panel {
+    background: #FFFFFF;
+    border: 1px solid #CDD2DD;
+    border-radius: 16px;
+}
+
+#commandEd {
+    background: #F4F5F8;
+    border: 1px solid #CDD2DD;
+    border-radius: 10px;
+    color: #111216;
+    padding: 8px 12px;
+    selection-background-color: #D32F2F;
+    selection-color: #FFFFFF;
+}
+
+#commandList {
+    background: #FFFFFF;
+    border: none;
+    color: #111216;
+}
+
+#commandList::item {
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+#commandList::item:selected {
+    background: #FDECEA;
+    color: #111216;
+}

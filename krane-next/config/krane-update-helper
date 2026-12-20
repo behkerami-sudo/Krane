@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Narrowly scoped privileged helper for Krane Next built-in GitHub updater.
+# Invoked ONLY via Polkit (pkexec) with action org.krane.next.update.
+# Never runs downloaded scripts; accepts only "install" or "rollback".
+set -euo pipefail
+
+BACKUP_ROOT="/var/lib/krane-next/backup/previous"
+BIN_DEST="/usr/bin/krane-next"
+SHARE_DIR="/usr/share/krane-next"
+THEME_DEST="/usr/share/themes/KraneNext/openbox-3/themerc"
+DESKTOP_DEST="/usr/share/applications/krane-next.desktop"
+XSESSION_DEST="/usr/share/xsessions/krane-next.desktop"
+SERVICE_DEST="/usr/lib/systemd/user/krane-next.service"
+BUILD_INFO="/usr/share/krane-next/build-info.json"
+
+fail() {
+    echo "krane-update-helper: $*" >&2
+    exit 1
+}
+
+verify_installed_binary() {
+    [[ -x "$BIN_DEST" ]] || return 1
+    "$BIN_DEST" --version >/dev/null 2>&1 || return 1
+    return 0
+}
+
+backup_current_install() {
+    mkdir -p "$BACKUP_ROOT/share" "$BACKUP_ROOT/theme" "$BACKUP_ROOT/meta"
+    rm -f "$BACKUP_ROOT/krane-next" "$BACKUP_ROOT/backup-meta.json"
+
+    if [[ -f "$BIN_DEST" ]]; then
+        cp -p "$BIN_DEST" "$BACKUP_ROOT/krane-next"
+    fi
+    for f in krane-next-autostart.sh krane-next-session.sh apply-krane-theme.sh \
+             openbox-rc-snippet.xml picom.conf default-config.json krane-next-qt.qss build-info.json; do
+        if [[ -f "$SHARE_DIR/$f" ]]; then
+            cp -p "$SHARE_DIR/$f" "$BACKUP_ROOT/share/$f"
+        fi
+    done
+    if [[ -f "$THEME_DEST" ]]; then
+        cp -p "$THEME_DEST" "$BACKUP_ROOT/theme/themerc"
+    fi
+    if [[ -f "$DESKTOP_DEST" ]]; then
+        cp -p "$DESKTOP_DEST" "$BACKUP_ROOT/meta/krane-next.desktop"
+    fi
+    if [[ -f "$XSESSION_DEST" ]]; then
+        cp -p "$XSESSION_DEST" "$BACKUP_ROOT/meta/xsession-krane-next.desktop"
+    fi
+    if [[ -f "$SERVICE_DEST" ]]; then
+        cp -p "$SERVICE_DEST" "$BACKUP_ROOT/meta/krane-next.service"
+    fi
+
+    local prev_ver="0.2.0"
+    if [[ -x "$BIN_DEST" ]]; then
+        prev_ver="$("$BIN_DEST" --version 2>/dev/null | awk '{print $NF}' | tr -cd 'A-Za-z0-9._+-' || echo "0.2.0")"
+        [[ -n "$prev_ver" ]] || prev_ver="0.2.0"
+    fi
+    printf '{"version":"%s","backedUpAt":"%s"}\n' "$prev_ver" "$(date -Iseconds)" > "$BACKUP_ROOT/backup-meta.json"
+}
+
+restore_backup() {
+    [[ -f "$BACKUP_ROOT/krane-next" ]] || fail "No backup binary found at $BACKUP_ROOT/krane-next"
+
+    install -m 0755 "$BACKUP_ROOT/krane-next" "${BIN_DEST}.restore"
+    mv -f "${BIN_DEST}.restore" "$BIN_DEST"
+
+    if [[ -d "$BACKUP_ROOT/share" ]]; then
+        mkdir -p "$SHARE_DIR"
+        for f in "$BACKUP_ROOT/share/"*; do
+            [[ -f "$f" ]] || continue
+            local base
+            base="$(basename "$f")"
+            if [[ "$base" == *.sh ]]; then
+                install -m 0755 "$f" "$SHARE_DIR/$base"
+            else
+                install -m 0644 "$f" "$SHARE_DIR/$base"
+            fi
+        done
+    fi
+    if [[ -f "$BACKUP_ROOT/theme/themerc" ]]; then
+        mkdir -p "$(dirname "$THEME_DEST")"
+        install -m 0644 "$BACKUP_ROOT/theme/themerc" "$THEME_DEST"
+    fi
+    if [[ -f "$BACKUP_ROOT/meta/krane-next.desktop" ]]; then
+        install -m 0644 "$BACKUP_ROOT/meta/krane-next.desktop" "$DESKTOP_DEST"
+    fi
+    if [[ -f "$BACKUP_ROOT/meta/xsession-krane-next.desktop" ]]; then
+        install -m 0644 "$BACKUP_ROOT/meta/xsession-krane-next.desktop" "$XSESSION_DEST"
+    fi
+    if [[ -f "$BACKUP_ROOT/meta/krane-next.service" ]]; then
+        install -m 0644 "$BACKUP_ROOT/meta/krane-next.service" "$SERVICE_DEST"
+    fi
+
+    verify_installed_binary || fail "Restored binary failed verification!"
+    echo "[ROLLBACK_COMPLETED]"
+}
+
+do_install() {
+    [[ $# -eq 3 ]] || fail "Usage: install <buildDir> <version> <commit>"
+    local build_dir="$1"
+    local version="$2"
+    local commit="$3"
+
+    # Strict argument validation: allow only safe characters and real cache staging dir
+    [[ "$version" =~ ^[A-Za-z0-9._+-]{1,64}$ ]] || fail "Invalid version tag"
+    [[ "$commit" =~ ^[A-Fa-f0-9]{7,40}$|^unknown$ ]] || fail "Invalid commit SHA"
+    [[ -d "$build_dir" && ! -L "$build_dir" ]] || fail "Invalid build directory"
+
+    local real_dir
+    real_dir="$(realpath -e "$build_dir")" || fail "Could not resolve build directory"
+    case "$real_dir" in
+        /home/*/.cache/krane-next/updater/build-*|/root/.cache/krane-next/updater/build-*)
+            ;;
+        *)
+            fail "Build directory outside allowed updater staging root: $real_dir"
+            ;;
+    esac
+
+    [[ -f "$real_dir/CMakeCache.txt" ]] || fail "Missing CMakeCache.txt in build directory"
+    [[ -x "$real_dir/krane-next" && ! -L "$real_dir/krane-next" ]] || fail "Missing built krane-next binary"
+
+    # Confirm ELF header before touching /usr
+    local magic
+    magic="$(od -An -tx1 -N4 "$real_dir/krane-next" | tr -d ' \n')"
+    [[ "$magic" == "7f454c46" ]] || fail "Built binary is not a valid ELF executable"
+
+    echo "Backing up current Krane Next installation…"
+    backup_current_install
+
+    # Automatic rollback trap if cmake --install or post-install verification fails
+    rollback_on_error() {
+        echo "Installation failed; restoring previous working version…" >&2
+        restore_backup || echo "Critical: automatic rollback encountered an error." >&2
+    }
+    trap rollback_on_error ERR
+
+    echo "Installing validated build from $real_dir…"
+    cmake --install "$real_dir"
+
+    mkdir -p "$SHARE_DIR"
+    printf '{"version":"%s","commit":"%s","installedAt":"%s"}\n' \
+        "$version" "$commit" "$(date -Iseconds)" > "$BUILD_INFO"
+    chmod 0644 "$BUILD_INFO"
+
+    echo "Verifying installed binary…"
+    verify_installed_binary
+
+    trap - ERR
+    echo "Installation verified: $version ($commit)"
+}
+
+main() {
+    [[ $# -ge 1 ]] || fail "Usage: krane-update-helper {install|rollback}"
+    local cmd="$1"
+    shift
+
+    case "$cmd" in
+        install)
+            do_install "$@"
+            ;;
+        rollback)
+            [[ $# -eq 0 ]] || fail "rollback takes no arguments"
+            echo "Restoring previous Krane Next backup…"
+            restore_backup
+            ;;
+        *)
+            fail "Unsupported action: $cmd"
+            ;;
+    esac
+}
+
+main "$@"
