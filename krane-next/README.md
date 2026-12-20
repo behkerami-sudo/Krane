@@ -65,7 +65,7 @@ makepkg -si
    ```
    (Or `1920x1200` for landscape testing.)
 2. **Use the standalone session**: Log out of Plasma 6 and pick **`Krane Next (Openbox)`** from SDDM or LightDM. Plasma 6 stays installed and untouched.
-3. **Optional Openbox keybindings**: Merge entries from `/usr/share/krane-next/openbox-rc-snippet.xml` into `~/.config/openbox/rc.xml`, then run `openbox --reconfigure`.
+3. **Optional Openbox keybindings & theme**: Merge entries from `/usr/share/krane-next/openbox-rc-snippet.xml` into `~/.config/openbox/rc.xml` (and set `<theme><name>KraneNext</name></theme>` to enable the flat Material geometric window title bar theme installed at `/usr/share/themes/KraneNext/openbox-3/themerc`), then run `openbox --reconfigure`.
 4. **Optional backlight fallback**: If `systemd-logind` brightness control is denied, add your user to the `video` group (`sudo usermod -aG video "$USER"`) and reboot/re-login. The installed udev rule `/usr/lib/udev/rules.d/90-krane-backlight.rules` handles group permissions.
 5. **Uninstall safely**:
    - If installed via `makepkg`: `sudo pacman -R krane-next`

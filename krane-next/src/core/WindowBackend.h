@@ -38,13 +38,16 @@ public:
     virtual int workspaceCount() const = 0;
     virtual quint64 activeWindowId() const = 0;
 
-    Q_INVOKABLE virtual void configureDockWindow(QWindow *window, int bottomHeight) = 0;
+    Q_INVOKABLE virtual void configureDockWindow(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) = 0;
     Q_INVOKABLE virtual void configureDesktopWindow(QWindow *window) = 0;
     Q_INVOKABLE virtual void configureOverlayWindow(QWindow *window, bool keepAbove = true, bool skipTaskbar = true,
                                                     const QString &role = QStringLiteral("popup")) = 0;
-    Q_INVOKABLE virtual void updateDockStrut(QWindow *window, int bottomHeight) = 0;
+    Q_INVOKABLE virtual void updateDockStrut(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) = 0;
+    Q_INVOKABLE virtual void raiseWindow(QWindow *window) = 0;
 
     Q_INVOKABLE virtual void activateOrMinimize(quint64 windowId) = 0;
+    Q_INVOKABLE virtual void minimizeWindow(quint64 windowId) = 0;
+    Q_INVOKABLE virtual void maximizeOrRestoreWindow(quint64 windowId) = 0;
     Q_INVOKABLE virtual void closeWindow(quint64 windowId) = 0;
     Q_INVOKABLE virtual void switchWorkspace(int index) = 0;
     Q_INVOKABLE virtual void cycleWorkspace(int delta) = 0;

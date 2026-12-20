@@ -71,43 +71,86 @@ void ConfigService::setError(const QString &msg)
 
 void ConfigService::ensureDefaultWidgets()
 {
-    // Balanced 2-column dashboard layout on 1920x1200 (safe on 1200x1920 via DesktopLayer clamping)
-    if (!m_widgetState.contains(QStringLiteral("clock"))) {
+    // Clean modular grid layout on 1920x1200 (Small 156x156, Medium 328x156, Large 328x328, gap 16)
+    if (m_widgetState.isEmpty()) {
         m_widgetState.insert(QStringLiteral("clock"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("clock")},
             {QStringLiteral("enabled"), true},
-            {QStringLiteral("x"), 0.016},
-            {QStringLiteral("y"), 0.024},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 0},
+            {QStringLiteral("x"), 0.0125},
+            {QStringLiteral("y"), 0.020},
         });
-    }
-    if (!m_widgetState.contains(QStringLiteral("weather"))) {
         m_widgetState.insert(QStringLiteral("weather"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("weather")},
             {QStringLiteral("enabled"), true},
-            {QStringLiteral("x"), 0.172},
-            {QStringLiteral("y"), 0.024},
-            {QStringLiteral("w"), 284},
-            {QStringLiteral("h"), 152},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 1},
+            {QStringLiteral("x"), 0.192},
+            {QStringLiteral("y"), 0.020},
         });
-    }
-    if (!m_widgetState.contains(QStringLiteral("calendar"))) {
         m_widgetState.insert(QStringLiteral("calendar"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("calendar")},
             {QStringLiteral("enabled"), true},
-            {QStringLiteral("x"), 0.016},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 2},
+            {QStringLiteral("x"), 0.0125},
             {QStringLiteral("y"), 0.172},
         });
-    }
-    if (!m_widgetState.contains(QStringLiteral("sysmon"))) {
         m_widgetState.insert(QStringLiteral("sysmon"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("sysmon")},
             {QStringLiteral("enabled"), true},
-            {QStringLiteral("x"), 0.172},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 3},
+            {QStringLiteral("x"), 0.192},
             {QStringLiteral("y"), 0.172},
         });
-    }
-    if (!m_widgetState.contains(QStringLiteral("media"))) {
-        m_widgetState.insert(QStringLiteral("media"), QVariantMap{
+        m_widgetState.insert(QStringLiteral("battery"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("battery")},
             {QStringLiteral("enabled"), true},
-            {QStringLiteral("x"), 0.016},
-            {QStringLiteral("y"), 0.320},
+            {QStringLiteral("size"), QStringLiteral("small")},
+            {QStringLiteral("order"), 4},
+            {QStringLiteral("x"), 0.0125},
+            {QStringLiteral("y"), 0.324},
         });
+        m_widgetState.insert(QStringLiteral("quick"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("quick")},
+            {QStringLiteral("enabled"), true},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 5},
+            {QStringLiteral("x"), 0.102},
+            {QStringLiteral("y"), 0.324},
+        });
+        m_widgetState.insert(QStringLiteral("media"), QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("media")},
+            {QStringLiteral("enabled"), true},
+            {QStringLiteral("size"), QStringLiteral("medium")},
+            {QStringLiteral("order"), 6},
+            {QStringLiteral("x"), 0.0125},
+            {QStringLiteral("y"), 0.476},
+        });
+        return;
+    }
+
+    // Backfill type/size/order metadata on upgraded configs without overriding user removals
+    int fallbackOrder = m_widgetState.size();
+    for (auto it = m_widgetState.begin(); it != m_widgetState.end(); ++it) {
+        QVariantMap entry = it.value().toMap();
+        if (!entry.contains(QStringLiteral("type"))) {
+            const int dashIdx = it.key().indexOf(QLatin1Char('-'));
+            entry.insert(QStringLiteral("type"), dashIdx > 0 ? it.key().left(dashIdx) : it.key());
+        }
+        if (!entry.contains(QStringLiteral("size")) ||
+            !utils::isValidWidgetSize(entry.value(QStringLiteral("size")).toString().toStdString())) {
+            entry.insert(QStringLiteral("size"),
+                         entry.value(QStringLiteral("type")).toString() == QStringLiteral("battery")
+                             ? QStringLiteral("small")
+                             : QStringLiteral("medium"));
+        }
+        if (!entry.contains(QStringLiteral("order"))) {
+            entry.insert(QStringLiteral("order"), fallbackOrder++);
+        }
+        it.value() = entry;
     }
 }
 
@@ -287,7 +330,10 @@ void ConfigService::load()
     const QString oldIconTheme = m_iconTheme;
 
     const QString oldPanelVis = m_panelVisibility;
+    const QString oldPanelPos = m_panelPosition;
     const int oldPanelH = m_panelHeight;
+    const int oldPanelIcon = m_panelIconSize;
+    const double oldPanelOp = m_panelOpacity;
     const int oldPanelW = m_panelWidthPercent;
     const bool oldPanelFloat = m_panelFloating;
     const int oldPanelHM = m_panelHorizontalMargin;
@@ -295,8 +341,16 @@ void ConfigService::load()
     const int oldPanelRadius = m_panelCornerRadius;
     const bool oldPanelRun = m_panelShowRunningApps;
     const bool oldPanelPin = m_panelShowPinnedApps;
+    const bool oldPanelClock = m_panelShowClock;
+    const bool oldPanelLaunch = m_panelShowLauncher;
+    const bool oldPanelTray = m_panelShowTray;
     const QString oldPanelAlign = m_panelIconAlignment;
     const bool oldPanelInd = m_panelShowActiveIndicator;
+
+    const int oldWinBarH = m_windowTitleBarHeight;
+    const int oldWinCtrlSz = m_windowControlSize;
+    const bool oldWinRound = m_windowRoundedCorners;
+    const bool oldWinRedHover = m_windowCloseRedHover;
 
     const QString oldWpPath = m_wallpaperPath;
     const QString oldWpFit = m_wallpaperFit;
@@ -360,14 +414,22 @@ void ConfigService::load()
         m_iconTheme = root.value(QStringLiteral("iconTheme")).toString(m_iconTheme).trimmed();
     }
 
-    // Bottom panel
+    // Panel / taskbar
     if (root.contains(QStringLiteral("panelVisibility"))) {
         const QString vis = root.value(QStringLiteral("panelVisibility")).toString(m_panelVisibility).trimmed().toLower();
         if (utils::isValidPanelVisibility(vis.toStdString())) {
             m_panelVisibility = vis;
         }
     }
+    if (root.contains(QStringLiteral("panelPosition"))) {
+        const QString pos = root.value(QStringLiteral("panelPosition")).toString(m_panelPosition).trimmed().toLower();
+        if (utils::isValidPanelPosition(pos.toStdString())) {
+            m_panelPosition = pos;
+        }
+    }
     m_panelHeight = utils::clampPanelHeight(root.value(QStringLiteral("panelHeight")).toInt(m_panelHeight));
+    m_panelIconSize = utils::clampPanelIconSize(root.value(QStringLiteral("panelIconSize")).toInt(m_panelIconSize));
+    m_panelOpacity = utils::clampPanelOpacity(root.value(QStringLiteral("panelOpacity")).toDouble(m_panelOpacity));
     m_panelWidthPercent = utils::clampPanelWidthPercent(root.value(QStringLiteral("panelWidthPercent")).toInt(m_panelWidthPercent));
     m_panelFloating = root.value(QStringLiteral("panelFloating")).toBool(m_panelFloating);
     m_panelHorizontalMargin = utils::clampPanelMargin(root.value(QStringLiteral("panelHorizontalMargin")).toInt(m_panelHorizontalMargin));
@@ -375,6 +437,9 @@ void ConfigService::load()
     m_panelCornerRadius = utils::clampCornerRadius(root.value(QStringLiteral("panelCornerRadius")).toInt(m_panelCornerRadius));
     m_panelShowRunningApps = root.value(QStringLiteral("panelShowRunningApps")).toBool(m_panelShowRunningApps);
     m_panelShowPinnedApps = root.value(QStringLiteral("panelShowPinnedApps")).toBool(m_panelShowPinnedApps);
+    m_panelShowClock = root.value(QStringLiteral("panelShowClock")).toBool(m_panelShowClock);
+    m_panelShowLauncher = root.value(QStringLiteral("panelShowLauncher")).toBool(m_panelShowLauncher);
+    m_panelShowTray = root.value(QStringLiteral("panelShowTray")).toBool(m_panelShowTray);
     if (root.contains(QStringLiteral("panelIconAlignment"))) {
         const QString align = root.value(QStringLiteral("panelIconAlignment")).toString(m_panelIconAlignment).trimmed().toLower();
         if (utils::isValidPanelAlignment(align.toStdString())) {
@@ -382,6 +447,12 @@ void ConfigService::load()
         }
     }
     m_panelShowActiveIndicator = root.value(QStringLiteral("panelShowActiveIndicator")).toBool(m_panelShowActiveIndicator);
+
+    // Window controls & title bar
+    m_windowTitleBarHeight = utils::clampWindowTitleBarHeight(root.value(QStringLiteral("windowTitleBarHeight")).toInt(m_windowTitleBarHeight));
+    m_windowControlSize = utils::clampWindowControlSize(root.value(QStringLiteral("windowControlSize")).toInt(m_windowControlSize));
+    m_windowRoundedCorners = root.value(QStringLiteral("windowRoundedCorners")).toBool(m_windowRoundedCorners);
+    m_windowCloseRedHover = root.value(QStringLiteral("windowCloseRedHover")).toBool(m_windowCloseRedHover);
 
     // Wallpaper & widgets
     const QString wpPath = root.value(QStringLiteral("wallpaperPath")).toString(m_wallpaperPath).trimmed();
@@ -441,12 +512,13 @@ void ConfigService::load()
     m_weatherShowHighLow = root.value(QStringLiteral("weatherShowHighLow")).toBool(m_weatherShowHighLow);
 
     if (root.contains(QStringLiteral("widgets")) && root.value(QStringLiteral("widgets")).isObject()) {
+        m_widgetState.clear();
         const QJsonObject widgets = root.value(QStringLiteral("widgets")).toObject();
         for (auto it = widgets.begin(); it != widgets.end(); ++it) {
             if (it.value().isObject()) {
                 QVariantMap entry = it.value().toObject().toVariantMap();
-                entry.insert(QStringLiteral("x"), qBound(0.0, entry.value(QStringLiteral("x"), 0.035).toDouble(), 0.92));
-                entry.insert(QStringLiteral("y"), qBound(0.0, entry.value(QStringLiteral("y"), 0.055).toDouble(), 0.88));
+                entry.insert(QStringLiteral("x"), qBound(0.0, entry.value(QStringLiteral("x"), 0.0125).toDouble(), 0.92));
+                entry.insert(QStringLiteral("y"), qBound(0.0, entry.value(QStringLiteral("y"), 0.020).toDouble(), 0.88));
                 m_widgetState.insert(it.key(), entry);
             }
         }
@@ -469,7 +541,10 @@ void ConfigService::load()
     if (m_iconTheme != oldIconTheme) emit iconThemeChanged();
 
     if (m_panelVisibility != oldPanelVis) emit panelVisibilityChanged();
+    if (m_panelPosition != oldPanelPos) emit panelPositionChanged();
     if (m_panelHeight != oldPanelH) emit panelHeightChanged();
+    if (m_panelIconSize != oldPanelIcon) emit panelIconSizeChanged();
+    if (std::abs(m_panelOpacity - oldPanelOp) > 1e-6) emit panelOpacityChanged();
     if (m_panelWidthPercent != oldPanelW) emit panelWidthPercentChanged();
     if (m_panelFloating != oldPanelFloat) emit panelFloatingChanged();
     if (m_panelHorizontalMargin != oldPanelHM) emit panelHorizontalMarginChanged();
@@ -477,8 +552,16 @@ void ConfigService::load()
     if (m_panelCornerRadius != oldPanelRadius) emit panelCornerRadiusChanged();
     if (m_panelShowRunningApps != oldPanelRun) emit panelShowRunningAppsChanged();
     if (m_panelShowPinnedApps != oldPanelPin) emit panelShowPinnedAppsChanged();
+    if (m_panelShowClock != oldPanelClock) emit panelShowClockChanged();
+    if (m_panelShowLauncher != oldPanelLaunch) emit panelShowLauncherChanged();
+    if (m_panelShowTray != oldPanelTray) emit panelShowTrayChanged();
     if (m_panelIconAlignment != oldPanelAlign) emit panelIconAlignmentChanged();
     if (m_panelShowActiveIndicator != oldPanelInd) emit panelShowActiveIndicatorChanged();
+
+    if (m_windowTitleBarHeight != oldWinBarH) emit windowTitleBarHeightChanged();
+    if (m_windowControlSize != oldWinCtrlSz) emit windowControlSizeChanged();
+    if (m_windowRoundedCorners != oldWinRound) emit windowRoundedCornersChanged();
+    if (m_windowCloseRedHover != oldWinRedHover) emit windowCloseRedHoverChanged();
 
     if (m_wallpaperPath != oldWpPath) emit wallpaperPathChanged();
     if (m_wallpaperFit != oldWpFit) emit wallpaperFitChanged();
@@ -528,9 +611,12 @@ bool ConfigService::save()
     root.insert(QStringLiteral("fontScale"), m_fontScale);
     root.insert(QStringLiteral("iconTheme"), m_iconTheme);
 
-    // Bottom panel
+    // Panel / taskbar
     root.insert(QStringLiteral("panelVisibility"), m_panelVisibility);
+    root.insert(QStringLiteral("panelPosition"), m_panelPosition);
     root.insert(QStringLiteral("panelHeight"), m_panelHeight);
+    root.insert(QStringLiteral("panelIconSize"), m_panelIconSize);
+    root.insert(QStringLiteral("panelOpacity"), m_panelOpacity);
     root.insert(QStringLiteral("panelWidthPercent"), m_panelWidthPercent);
     root.insert(QStringLiteral("panelFloating"), m_panelFloating);
     root.insert(QStringLiteral("panelHorizontalMargin"), m_panelHorizontalMargin);
@@ -538,8 +624,17 @@ bool ConfigService::save()
     root.insert(QStringLiteral("panelCornerRadius"), m_panelCornerRadius);
     root.insert(QStringLiteral("panelShowRunningApps"), m_panelShowRunningApps);
     root.insert(QStringLiteral("panelShowPinnedApps"), m_panelShowPinnedApps);
+    root.insert(QStringLiteral("panelShowClock"), m_panelShowClock);
+    root.insert(QStringLiteral("panelShowLauncher"), m_panelShowLauncher);
+    root.insert(QStringLiteral("panelShowTray"), m_panelShowTray);
     root.insert(QStringLiteral("panelIconAlignment"), m_panelIconAlignment);
     root.insert(QStringLiteral("panelShowActiveIndicator"), m_panelShowActiveIndicator);
+
+    // Window controls & title bar
+    root.insert(QStringLiteral("windowTitleBarHeight"), m_windowTitleBarHeight);
+    root.insert(QStringLiteral("windowControlSize"), m_windowControlSize);
+    root.insert(QStringLiteral("windowRoundedCorners"), m_windowRoundedCorners);
+    root.insert(QStringLiteral("windowCloseRedHover"), m_windowCloseRedHover);
 
     // Wallpaper & widgets
     root.insert(QStringLiteral("wallpaperPath"), m_wallpaperPath);
@@ -714,12 +809,39 @@ void ConfigService::setPanelVisibility(const QString &mode)
     scheduleSave();
 }
 
+void ConfigService::setPanelPosition(const QString &pos)
+{
+    const QString trimmed = pos.trimmed().toLower();
+    if (m_panelPosition == trimmed || !utils::isValidPanelPosition(trimmed.toStdString())) return;
+    m_panelPosition = trimmed;
+    emit panelPositionChanged();
+    scheduleSave();
+}
+
 void ConfigService::setPanelHeight(int height)
 {
     height = utils::clampPanelHeight(height);
     if (m_panelHeight == height) return;
     m_panelHeight = height;
     emit panelHeightChanged();
+    scheduleSave();
+}
+
+void ConfigService::setPanelIconSize(int size)
+{
+    size = utils::clampPanelIconSize(size);
+    if (m_panelIconSize == size) return;
+    m_panelIconSize = size;
+    emit panelIconSizeChanged();
+    scheduleSave();
+}
+
+void ConfigService::setPanelOpacity(double opacity)
+{
+    opacity = std::round(utils::clampPanelOpacity(opacity) * 100.0) / 100.0;
+    if (std::abs(m_panelOpacity - opacity) < 1e-6) return;
+    m_panelOpacity = opacity;
+    emit panelOpacityChanged();
     scheduleSave();
 }
 
@@ -783,6 +905,30 @@ void ConfigService::setPanelShowPinnedApps(bool show)
     scheduleSave();
 }
 
+void ConfigService::setPanelShowClock(bool show)
+{
+    if (m_panelShowClock == show) return;
+    m_panelShowClock = show;
+    emit panelShowClockChanged();
+    scheduleSave();
+}
+
+void ConfigService::setPanelShowLauncher(bool show)
+{
+    if (m_panelShowLauncher == show) return;
+    m_panelShowLauncher = show;
+    emit panelShowLauncherChanged();
+    scheduleSave();
+}
+
+void ConfigService::setPanelShowTray(bool show)
+{
+    if (m_panelShowTray == show) return;
+    m_panelShowTray = show;
+    emit panelShowTrayChanged();
+    scheduleSave();
+}
+
 void ConfigService::setPanelIconAlignment(const QString &alignment)
 {
     const QString trimmed = alignment.trimmed().toLower();
@@ -797,6 +943,41 @@ void ConfigService::setPanelShowActiveIndicator(bool show)
     if (m_panelShowActiveIndicator == show) return;
     m_panelShowActiveIndicator = show;
     emit panelShowActiveIndicatorChanged();
+    scheduleSave();
+}
+
+// Window control & title bar setters
+void ConfigService::setWindowTitleBarHeight(int px)
+{
+    px = utils::clampWindowTitleBarHeight(px);
+    if (m_windowTitleBarHeight == px) return;
+    m_windowTitleBarHeight = px;
+    emit windowTitleBarHeightChanged();
+    scheduleSave();
+}
+
+void ConfigService::setWindowControlSize(int px)
+{
+    px = utils::clampWindowControlSize(px);
+    if (m_windowControlSize == px) return;
+    m_windowControlSize = px;
+    emit windowControlSizeChanged();
+    scheduleSave();
+}
+
+void ConfigService::setWindowRoundedCorners(bool enabled)
+{
+    if (m_windowRoundedCorners == enabled) return;
+    m_windowRoundedCorners = enabled;
+    emit windowRoundedCornersChanged();
+    scheduleSave();
+}
+
+void ConfigService::setWindowCloseRedHover(bool enabled)
+{
+    if (m_windowCloseRedHover == enabled) return;
+    m_windowCloseRedHover = enabled;
+    emit windowCloseRedHoverChanged();
     scheduleSave();
 }
 
@@ -992,18 +1173,21 @@ void ConfigService::clearWeatherLocation()
 
 void ConfigService::resetAppearanceDefaults()
 {
-    setColorMode(QStringLiteral("dark"));
+    setColorMode(QStringLiteral("light"));
     setFontFamily(QStringLiteral("Noto Sans"));
     setFontSize(15);
     setFontScale(1.0);
-    setAccentColor(QStringLiteral("#2196F3"));
+    setAccentColor(QStringLiteral("#D32F2F"));
     setIconTheme(QString());
 }
 
 void ConfigService::resetPanelDefaults()
 {
     setPanelVisibility(QStringLiteral("always"));
+    setPanelPosition(QStringLiteral("bottom"));
     setPanelHeight(64);
+    setPanelIconSize(28);
+    setPanelOpacity(0.96);
     setPanelWidthPercent(100);
     setPanelFloating(false);
     setPanelHorizontalMargin(16);
@@ -1011,9 +1195,20 @@ void ConfigService::resetPanelDefaults()
     setPanelCornerRadius(20);
     setPanelShowRunningApps(true);
     setPanelShowPinnedApps(true);
+    setPanelShowClock(true);
+    setPanelShowLauncher(true);
+    setPanelShowTray(true);
     setPanelIconAlignment(QStringLiteral("left"));
     setPanelShowActiveIndicator(true);
     setShowWindowLabels(true);
+}
+
+void ConfigService::resetWindowDefaults()
+{
+    setWindowTitleBarHeight(44);
+    setWindowControlSize(42);
+    setWindowRoundedCorners(true);
+    setWindowCloseRedHover(true);
 }
 
 void ConfigService::resetAnimationDefaults()
@@ -1028,6 +1223,169 @@ void ConfigService::resetWidgetLayout()
 {
     m_widgetState.clear();
     ensureDefaultWidgets();
+    emit widgetStateChanged();
+    scheduleSave();
+}
+
+QVariantList ConfigService::widgetCatalog() const
+{
+    return {
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("clock")},
+            {QStringLiteral("name"), QStringLiteral("Clock")},
+            {QStringLiteral("description"), QStringLiteral("Minimal geometric digital clock & date")},
+            {QStringLiteral("icon"), QStringLiteral("preferences-system-time")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("weather")},
+            {QStringLiteral("name"), QStringLiteral("Weather")},
+            {QStringLiteral("description"), QStringLiteral("Live Open-Meteo forecast with animated SVG icons")},
+            {QStringLiteral("icon"), QStringLiteral("weather-few-clouds")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("calendar")},
+            {QStringLiteral("name"), QStringLiteral("Calendar")},
+            {QStringLiteral("description"), QStringLiteral("Today highlight and compact monthly grid")},
+            {QStringLiteral("icon"), QStringLiteral("office-calendar")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("battery")},
+            {QStringLiteral("name"), QStringLiteral("Battery")},
+            {QStringLiteral("description"), QStringLiteral("Charge percentage, status, and remaining time")},
+            {QStringLiteral("icon"), QStringLiteral("battery-good")},
+            {QStringLiteral("defaultSize"), QStringLiteral("small")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("sysmon")},
+            {QStringLiteral("name"), QStringLiteral("System Info")},
+            {QStringLiteral("description"), QStringLiteral("CPU usage, temperature, memory, and uptime")},
+            {QStringLiteral("icon"), QStringLiteral("utilities-system-monitor")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("quick")},
+            {QStringLiteral("name"), QStringLiteral("Quick Settings")},
+            {QStringLiteral("description"), QStringLiteral("Flat toggles for Wi-Fi, Bluetooth, DND, and Rotate")},
+            {QStringLiteral("icon"), QStringLiteral("preferences-system")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+        QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("media")},
+            {QStringLiteral("name"), QStringLiteral("Now Playing")},
+            {QStringLiteral("description"), QStringLiteral("MPRIS playback controls and track artwork")},
+            {QStringLiteral("icon"), QStringLiteral("multimedia-player")},
+            {QStringLiteral("defaultSize"), QStringLiteral("medium")},
+        },
+    };
+}
+
+QVariantList ConfigService::widgetEntries() const
+{
+    QVariantList list;
+    for (auto it = m_widgetState.constBegin(); it != m_widgetState.constEnd(); ++it) {
+        QVariantMap entry = it.value().toMap();
+        entry.insert(QStringLiteral("id"), it.key());
+        if (!entry.contains(QStringLiteral("type"))) {
+            const int dashIdx = it.key().indexOf(QLatin1Char('-'));
+            entry.insert(QStringLiteral("type"), dashIdx > 0 ? it.key().left(dashIdx) : it.key());
+        }
+        if (!entry.contains(QStringLiteral("size"))) {
+            entry.insert(QStringLiteral("size"), QStringLiteral("medium"));
+        }
+        if (!entry.contains(QStringLiteral("enabled"))) {
+            entry.insert(QStringLiteral("enabled"), true);
+        }
+        if (!entry.contains(QStringLiteral("order"))) {
+            entry.insert(QStringLiteral("order"), 0);
+        }
+        list.append(entry);
+    }
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        const QVariantMap ma = a.toMap();
+        const QVariantMap mb = b.toMap();
+        const int oa = ma.value(QStringLiteral("order")).toInt();
+        const int ob = mb.value(QStringLiteral("order")).toInt();
+        if (oa != ob) return oa < ob;
+        return ma.value(QStringLiteral("id")).toString() < mb.value(QStringLiteral("id")).toString();
+    });
+    return list;
+}
+
+void ConfigService::addWidget(const QString &widgetType)
+{
+    const QString type = widgetType.trimmed().toLower();
+    QString defaultSize = QStringLiteral("medium");
+    bool valid = false;
+    for (const QVariant &item : widgetCatalog()) {
+        const QVariantMap m = item.toMap();
+        if (m.value(QStringLiteral("type")).toString() == type) {
+            defaultSize = m.value(QStringLiteral("defaultSize"), QStringLiteral("medium")).toString();
+            valid = true;
+            break;
+        }
+    }
+    if (!valid) return;
+
+    // Handle duplicates cleanly with unique instance keys (e.g. clock, clock-2, clock-3)
+    QString instanceId = type;
+    int suffix = 2;
+    while (m_widgetState.contains(instanceId)) {
+        instanceId = QStringLiteral("%1-%2").arg(type).arg(suffix++);
+    }
+
+    int maxOrder = -1;
+    for (auto it = m_widgetState.constBegin(); it != m_widgetState.constEnd(); ++it) {
+        maxOrder = qMax(maxOrder, it.value().toMap().value(QStringLiteral("order"), 0).toInt());
+    }
+
+    const int count = m_widgetState.size();
+    const double nx = qBound(0.0125, 0.0125 + ((count % 3) * 0.18), 0.72);
+    const double ny = qBound(0.020, 0.020 + (((count / 3) % 4) * 0.152), 0.72);
+
+    m_widgetState.insert(instanceId, QVariantMap{
+        {QStringLiteral("type"), type},
+        {QStringLiteral("enabled"), true},
+        {QStringLiteral("size"), defaultSize},
+        {QStringLiteral("order"), maxOrder + 1},
+        {QStringLiteral("x"), nx},
+        {QStringLiteral("y"), ny},
+    });
+    emit widgetStateChanged();
+    scheduleSave();
+}
+
+void ConfigService::removeWidget(const QString &widgetId)
+{
+    if (!m_widgetState.contains(widgetId)) return;
+    m_widgetState.remove(widgetId);
+    emit widgetStateChanged();
+    scheduleSave();
+}
+
+void ConfigService::moveWidgetOrder(const QString &widgetId, int delta)
+{
+    QVariantList entries = widgetEntries();
+    int idx = -1;
+    for (int i = 0; i < entries.size(); ++i) {
+        if (entries.at(i).toMap().value(QStringLiteral("id")).toString() == widgetId) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) return;
+    const int target = qBound(0, idx + delta, static_cast<int>(entries.size()) - 1);
+    if (target == idx) return;
+
+    entries.move(idx, target);
+    for (int i = 0; i < entries.size(); ++i) {
+        const QString id = entries.at(i).toMap().value(QStringLiteral("id")).toString();
+        QVariantMap map = m_widgetState.value(id).toMap();
+        map.insert(QStringLiteral("order"), i);
+        m_widgetState.insert(id, map);
+    }
     emit widgetStateChanged();
     scheduleSave();
 }
@@ -1048,11 +1406,41 @@ void ConfigService::setWidgetPosition(const QString &widgetId, double normX, dou
 void ConfigService::setWidgetSize(const QString &widgetId, int w, int h)
 {
     QVariantMap entry = m_widgetState.value(widgetId).toMap();
-    entry.insert(QStringLiteral("w"), qBound(184, w, 460));
-    entry.insert(QStringLiteral("h"), qBound(104, h, 260));
+    entry.insert(QStringLiteral("w"), qBound(148, w, 480));
+    entry.insert(QStringLiteral("h"), qBound(140, h, 400));
+    if (w <= 200 && h <= 200) entry.insert(QStringLiteral("size"), QStringLiteral("small"));
+    else if (h >= 240) entry.insert(QStringLiteral("size"), QStringLiteral("large"));
+    else entry.insert(QStringLiteral("size"), QStringLiteral("medium"));
     if (!entry.contains(QStringLiteral("enabled"))) {
         entry.insert(QStringLiteral("enabled"), true);
     }
+    m_widgetState.insert(widgetId, entry);
+    emit widgetStateChanged();
+    scheduleSave();
+}
+
+void ConfigService::setWidgetSizePreset(const QString &widgetId, const QString &sizeKey)
+{
+    const QString norm = sizeKey.trimmed().toLower();
+    if (!utils::isValidWidgetSize(norm.toStdString())) return;
+    QVariantMap entry = m_widgetState.value(widgetId).toMap();
+    entry.insert(QStringLiteral("size"), norm);
+    // Clear manual pixel overrides so standard tile grid dimensions apply cleanly
+    entry.remove(QStringLiteral("w"));
+    entry.remove(QStringLiteral("h"));
+    if (!entry.contains(QStringLiteral("enabled"))) {
+        entry.insert(QStringLiteral("enabled"), true);
+    }
+    m_widgetState.insert(widgetId, entry);
+    emit widgetStateChanged();
+    scheduleSave();
+}
+
+void ConfigService::setWidgetOption(const QString &widgetId, const QString &key, const QVariant &value)
+{
+    if (!m_widgetState.contains(widgetId) || key.trimmed().isEmpty()) return;
+    QVariantMap entry = m_widgetState.value(widgetId).toMap();
+    entry.insert(key.trimmed(), value);
     m_widgetState.insert(widgetId, entry);
     emit widgetStateChanged();
     scheduleSave();
@@ -1074,7 +1462,18 @@ QVariantMap ConfigService::widgetConfig(const QString &widgetId) const
 
 bool ConfigService::isWidgetEnabled(const QString &widgetId) const
 {
-    return m_widgetState.value(widgetId).toMap().value(QStringLiteral("enabled"), true).toBool();
+    if (m_widgetState.contains(widgetId)) {
+        return m_widgetState.value(widgetId).toMap().value(QStringLiteral("enabled"), true).toBool();
+    }
+    // Check if any widget instance of this type is enabled (for polling services)
+    for (auto it = m_widgetState.constBegin(); it != m_widgetState.constEnd(); ++it) {
+        const QVariantMap m = it.value().toMap();
+        if (m.value(QStringLiteral("type")).toString() == widgetId &&
+            m.value(QStringLiteral("enabled"), true).toBool()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 QStringList ConfigService::scanWallpaperDirectory() const

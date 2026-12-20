@@ -4,6 +4,7 @@ import KraneNext
 
 Window {
     id: desktop
+    property int topReserved: 0
     property int bottomReserved: 64
     visible: true
     color: Theme.bgDesktopBottom
@@ -14,14 +15,10 @@ Window {
         windowManager.configureDesktopWindow(desktop)
     }
 
-    // Calm, restrained gradient adapting cleanly to Dark and Light themes (no decorative glows)
+    // Calm flat neutral desktop canvas (no heavy gradients or glow effects)
     Rectangle {
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.bgDesktopTop }
-            GradientStop { position: 0.52; color: Theme.bgDesktopMid }
-            GradientStop { position: 1.0; color: Theme.bgDesktopBottom }
-        }
+        color: Theme.bgDesktopTop
     }
 
     // User Wallpaper Image
@@ -48,14 +45,14 @@ Window {
         onPressAndHold: (mouse) => {
             shellState.closeAllPopups()
             desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
-            desktopMenu.y = Math.max(8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
+            desktopMenu.y = Math.max(desktop.topReserved + 8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
             desktopMenu.open = true
         }
         onClicked: (mouse) => {
             shellState.closeAllPopups()
             if (mouse.button === Qt.RightButton) {
                 desktopMenu.x = Math.max(8, Math.min(mouse.x, desktop.width - desktopMenu.width - 12))
-                desktopMenu.y = Math.max(8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
+                desktopMenu.y = Math.max(desktop.topReserved + 8, Math.min(mouse.y, desktop.height - desktop.bottomReserved - desktopMenu.height - 12))
                 desktopMenu.open = true
             } else {
                 desktopMenu.open = false
@@ -63,29 +60,36 @@ Window {
         }
     }
 
-    // Edit Mode banner with one-tap Reset Layout
+    // Edit Mode banner with one-tap Manage Widgets & Reset Grid
     GlassCard {
         visible: configService.editWidgets
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: 16
-        width: Math.min(parent.width - 32, editRow.implicitWidth + 30)
+        anchors.topMargin: desktop.topReserved + 16
+        width: Math.min(parent.width - 32, editRow.implicitWidth + 32)
         height: Theme.touchMode ? 54 : 46
-        radius: height / 2
+        radius: Theme.radiusLg
         z: 50
 
         Row {
             id: editRow
             anchors.centerIn: parent
-            spacing: 12
+            spacing: 10
 
             Text {
-                text: "Widget Layout Mode — Drag widgets to align"
+                text: "Widget Layout Mode — Drag to align"
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
                 font.weight: Font.Medium
                 anchors.verticalCenter: parent.verticalCenter
+            }
+
+            ActionButton {
+                text: "Manage"
+                implicitHeight: 34
+                horizontalPadding: 12
+                onClicked: shellState.openSettings("widgets")
             }
 
             ActionButton {
@@ -105,11 +109,12 @@ Window {
         }
     }
 
-    // Desktop Widgets Layer — snapped to a clean 16px modular grid across rotations
+    // Dynamic Modular Desktop Widgets Layer (snaps to uniform 16px grid across rotations)
     Item {
         id: widgetLayer
         visible: configService.showWidgets
         anchors.top: parent.top
+        anchors.topMargin: desktop.topReserved
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -117,17 +122,14 @@ Window {
 
         readonly property int snapGrid: Theme.widgetGap
 
-        function widgetCoord(widgetId, key, fallback) {
-            const cfg = configService.widgetConfig(widgetId)
-            const val = cfg ? cfg[key] : undefined
-            return (val !== undefined && val !== null && !isNaN(val)) ? val : fallback
-        }
         function clampX(normX, w) {
-            const raw = Math.round(normX * widgetLayer.width)
+            const safeNorm = (normX !== undefined && normX !== null && !isNaN(normX)) ? normX : 0.0125
+            const raw = Math.round(safeNorm * widgetLayer.width)
             return Math.max(Theme.widgetMargin, Math.min(Math.max(Theme.widgetMargin, widgetLayer.width - w - Theme.widgetMargin), raw))
         }
         function clampY(normY, h) {
-            const raw = Math.round(normY * widgetLayer.height)
+            const safeNorm = (normY !== undefined && normY !== null && !isNaN(normY)) ? normY : 0.020
+            const raw = Math.round(safeNorm * widgetLayer.height)
             return Math.max(Theme.widgetMargin, Math.min(Math.max(Theme.widgetMargin, widgetLayer.height - h - Theme.widgetMargin), raw))
         }
         function saveSnapped(widgetId, px, py) {
@@ -136,52 +138,78 @@ Window {
             configService.setWidgetPosition(widgetId, sx / Math.max(1, widgetLayer.width), sy / Math.max(1, widgetLayer.height))
         }
 
-        ClockWidget {
-            id: clockWidget
-            visible: configService.widgetConfig("clock").enabled !== false
-            x: widgetLayer.clampX(widgetLayer.widgetCoord("clock", "x", 0.016), width)
-            y: widgetLayer.clampY(widgetLayer.widgetCoord("clock", "y", 0.024), height)
-            editMode: configService.editWidgets
-            onMovedTo: (px, py) => widgetLayer.saveSnapped("clock", px, py)
+        function componentForType(type) {
+            if (type === "clock") return clockComp
+            if (type === "weather") return weatherComp
+            if (type === "calendar") return calendarComp
+            if (type === "sysmon") return sysmonComp
+            if (type === "battery") return batteryComp
+            if (type === "quick") return quickComp
+            if (type === "media") return mediaComp
+            return null
         }
 
-        WeatherWidget {
-            id: weatherWidget
-            visible: configService.widgetConfig("weather").enabled !== false
-            width: Math.max(Theme.widgetMinWidth, Math.min(Theme.widgetMaxWidth, configService.widgetConfig("weather").w || Theme.widgetWidth))
-            height: Math.max(Theme.widgetMinHeight, Math.min(Theme.widgetMaxHeight, configService.widgetConfig("weather").h || Theme.widgetHeight))
-            x: widgetLayer.clampX(widgetLayer.widgetCoord("weather", "x", 0.172), width)
-            y: widgetLayer.clampY(widgetLayer.widgetCoord("weather", "y", 0.024), height)
-            editMode: configService.editWidgets
-            onMovedTo: (px, py) => widgetLayer.saveSnapped("weather", px, py)
-            onResizedTo: (w, h) => configService.setWidgetSize("weather", w, h)
-        }
+        Component { id: clockComp; ClockWidget {} }
+        Component { id: weatherComp; WeatherWidget {} }
+        Component { id: calendarComp; CalendarWidget {} }
+        Component { id: sysmonComp; SystemMonitorWidget {} }
+        Component { id: batteryComp; BatteryWidget {} }
+        Component { id: quickComp; QuickSettingsWidget {} }
+        Component { id: mediaComp; MediaWidget {} }
 
-        CalendarWidget {
-            id: calendarWidget
-            visible: configService.widgetConfig("calendar").enabled !== false
-            x: widgetLayer.clampX(widgetLayer.widgetCoord("calendar", "x", 0.016), width)
-            y: widgetLayer.clampY(widgetLayer.widgetCoord("calendar", "y", 0.172), height)
-            editMode: configService.editWidgets
-            onMovedTo: (px, py) => widgetLayer.saveSnapped("calendar", px, py)
-        }
+        Repeater {
+            id: widgetRepeater
+            model: configService.widgetEntries()
 
-        SystemMonitorWidget {
-            id: sysmonWidget
-            visible: configService.widgetConfig("sysmon").enabled !== false
-            x: widgetLayer.clampX(widgetLayer.widgetCoord("sysmon", "x", 0.172), width)
-            y: widgetLayer.clampY(widgetLayer.widgetCoord("sysmon", "y", 0.172), height)
-            editMode: configService.editWidgets
-            onMovedTo: (px, py) => widgetLayer.saveSnapped("sysmon", px, py)
-        }
+            delegate: Loader {
+                id: widgetLoader
+                required property var modelData
+                readonly property string instId: modelData.id || ""
+                readonly property string instType: modelData.type || "clock"
+                readonly property string instSize: modelData.size || "medium"
+                readonly property bool instEnabled: modelData.enabled !== false
 
-        MediaWidget {
-            id: mediaWidget
-            visible: configService.widgetConfig("media").enabled !== false
-            x: widgetLayer.clampX(widgetLayer.widgetCoord("media", "x", 0.016), width)
-            y: widgetLayer.clampY(widgetLayer.widgetCoord("media", "y", 0.320), height)
-            editMode: configService.editWidgets
-            onMovedTo: (px, py) => widgetLayer.saveSnapped("media", px, py)
+                visible: instEnabled && sourceComponent !== null
+                sourceComponent: instEnabled ? widgetLayer.componentForType(instType) : null
+
+                x: widgetLayer.clampX(modelData.x, item ? item.width : Theme.widgetWidthForSize(instSize))
+                y: widgetLayer.clampY(modelData.y, item ? item.height : Theme.widgetHeightForSize(instSize))
+                z: (modelData.order || 0)
+
+                onLoaded: {
+                    if (!item) return
+                    item.widgetId = instId
+                    item.sizePreset = instSize
+                    item.editMode = configService.editWidgets
+                    if (instType === "clock" && modelData.use24h !== undefined) {
+                        item.has24Override = true
+                        item.use24Override = !!modelData.use24h
+                    }
+                    if (modelData.w && modelData.h) {
+                        item.width = Math.max(Theme.widgetMinWidth, Math.min(Theme.widgetMaxWidth, modelData.w))
+                        item.height = Math.max(Theme.widgetMinHeight, Math.min(Theme.widgetMaxHeight, modelData.h))
+                    }
+                }
+
+                Connections {
+                    target: configService
+                    function onEditWidgetsChanged() {
+                        if (widgetLoader.item) {
+                            widgetLoader.item.editMode = configService.editWidgets
+                        }
+                    }
+                }
+
+                Connections {
+                    target: widgetLoader.item
+                    function onMovedTo(px, py) {
+                        widgetLayer.saveSnapped(widgetLoader.instId, px, py)
+                    }
+                    function onResizedTo(w, h) {
+                        configService.setWidgetSize(widgetLoader.instId, w, h)
+                    }
+                }
+            }
         }
     }
 
@@ -189,12 +217,13 @@ Window {
     ContextMenu {
         id: desktopMenu
         items: [
+            { id: "manage-widgets", label: "Manage & Add Widgets", icon: "list-add" },
+            { id: "edit-widgets", label: configService.editWidgets ? "Finish Editing Widgets" : "Edit Widget Layout", icon: "transform-move" },
+            { id: "toggle-widgets", label: configService.showWidgets ? "Hide Widgets" : "Show Widgets", icon: "preferences-desktop" },
+            { id: "reset-widgets", label: "Reset Widget Grid", icon: "view-refresh" },
+            { separator: true },
             { id: "next-wallpaper", label: "Next Wallpaper", icon: "preferences-desktop-wallpaper" },
             { id: "cycle-fit", label: "Fit Mode: " + configService.wallpaperFit, icon: "zoom-fit-best" },
-            { separator: true },
-            { id: "toggle-widgets", label: configService.showWidgets ? "Hide Widgets" : "Show Widgets", icon: "preferences-desktop" },
-            { id: "edit-widgets", label: configService.editWidgets ? "Finish Editing Widgets" : "Edit Widget Layout", icon: "transform-move" },
-            { id: "reset-widgets", label: "Reset Widget Grid", icon: "view-refresh" },
             { id: "rotate-next", label: "Rotate Screen (" + displayService.rotation + ")", icon: "object-rotate-right", enabled: displayService.available },
             { id: "toggle-keyboard", label: "On-Screen Keyboard", icon: "input-keyboard", enabled: keyboardService.available },
             { separator: true },
@@ -204,7 +233,8 @@ Window {
             { id: "open-settings", label: "LXQt Settings", icon: "preferences-system" },
         ]
         onItemTriggered: (actionId) => {
-            if (actionId === "next-wallpaper") configService.nextWallpaper()
+            if (actionId === "manage-widgets") shellState.openSettings("widgets")
+            else if (actionId === "next-wallpaper") configService.nextWallpaper()
             else if (actionId === "cycle-fit") configService.cycleWallpaperFit()
             else if (actionId === "toggle-widgets") configService.showWidgets = !configService.showWidgets
             else if (actionId === "edit-widgets") {

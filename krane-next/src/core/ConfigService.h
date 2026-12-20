@@ -25,9 +25,12 @@ class ConfigService : public QObject {
     Q_PROPERTY(QString iconTheme READ iconTheme WRITE setIconTheme NOTIFY iconThemeChanged)
     Q_PROPERTY(int iconThemeRevision READ iconThemeRevision NOTIFY iconThemeRevisionChanged)
 
-    // Bottom panel settings
+    // Panel / taskbar settings
     Q_PROPERTY(QString panelVisibility READ panelVisibility WRITE setPanelVisibility NOTIFY panelVisibilityChanged)
+    Q_PROPERTY(QString panelPosition READ panelPosition WRITE setPanelPosition NOTIFY panelPositionChanged)
     Q_PROPERTY(int panelHeight READ panelHeight WRITE setPanelHeight NOTIFY panelHeightChanged)
+    Q_PROPERTY(int panelIconSize READ panelIconSize WRITE setPanelIconSize NOTIFY panelIconSizeChanged)
+    Q_PROPERTY(double panelOpacity READ panelOpacity WRITE setPanelOpacity NOTIFY panelOpacityChanged)
     Q_PROPERTY(int panelWidthPercent READ panelWidthPercent WRITE setPanelWidthPercent NOTIFY panelWidthPercentChanged)
     Q_PROPERTY(bool panelFloating READ panelFloating WRITE setPanelFloating NOTIFY panelFloatingChanged)
     Q_PROPERTY(int panelHorizontalMargin READ panelHorizontalMargin WRITE setPanelHorizontalMargin NOTIFY panelHorizontalMarginChanged)
@@ -35,8 +38,17 @@ class ConfigService : public QObject {
     Q_PROPERTY(int panelCornerRadius READ panelCornerRadius WRITE setPanelCornerRadius NOTIFY panelCornerRadiusChanged)
     Q_PROPERTY(bool panelShowRunningApps READ panelShowRunningApps WRITE setPanelShowRunningApps NOTIFY panelShowRunningAppsChanged)
     Q_PROPERTY(bool panelShowPinnedApps READ panelShowPinnedApps WRITE setPanelShowPinnedApps NOTIFY panelShowPinnedAppsChanged)
+    Q_PROPERTY(bool panelShowClock READ panelShowClock WRITE setPanelShowClock NOTIFY panelShowClockChanged)
+    Q_PROPERTY(bool panelShowLauncher READ panelShowLauncher WRITE setPanelShowLauncher NOTIFY panelShowLauncherChanged)
+    Q_PROPERTY(bool panelShowTray READ panelShowTray WRITE setPanelShowTray NOTIFY panelShowTrayChanged)
     Q_PROPERTY(QString panelIconAlignment READ panelIconAlignment WRITE setPanelIconAlignment NOTIFY panelIconAlignmentChanged)
     Q_PROPERTY(bool panelShowActiveIndicator READ panelShowActiveIndicator WRITE setPanelShowActiveIndicator NOTIFY panelShowActiveIndicatorChanged)
+
+    // Window controls & title bar settings (Windows 11-inspired touch controls)
+    Q_PROPERTY(int windowTitleBarHeight READ windowTitleBarHeight WRITE setWindowTitleBarHeight NOTIFY windowTitleBarHeightChanged)
+    Q_PROPERTY(int windowControlSize READ windowControlSize WRITE setWindowControlSize NOTIFY windowControlSizeChanged)
+    Q_PROPERTY(bool windowRoundedCorners READ windowRoundedCorners WRITE setWindowRoundedCorners NOTIFY windowRoundedCornersChanged)
+    Q_PROPERTY(bool windowCloseRedHover READ windowCloseRedHover WRITE setWindowCloseRedHover NOTIFY windowCloseRedHoverChanged)
 
     // Wallpaper & desktop widgets
     Q_PROPERTY(QString wallpaperPath READ wallpaperPath WRITE setWallpaperPath NOTIFY wallpaperPathChanged)
@@ -112,12 +124,21 @@ public:
     Q_INVOKABLE QStringList availableFontFamilies() const;
     Q_INVOKABLE QString resolveEffectiveIconTheme() const;
 
-    // Bottom panel
+    // Panel / taskbar
     QString panelVisibility() const { return m_panelVisibility; }
     void setPanelVisibility(const QString &mode);
 
+    QString panelPosition() const { return m_panelPosition; }
+    void setPanelPosition(const QString &pos);
+
     int panelHeight() const { return m_panelHeight; }
     void setPanelHeight(int height);
+
+    int panelIconSize() const { return m_panelIconSize; }
+    void setPanelIconSize(int size);
+
+    double panelOpacity() const { return m_panelOpacity; }
+    void setPanelOpacity(double opacity);
 
     int panelWidthPercent() const { return m_panelWidthPercent; }
     void setPanelWidthPercent(int pct);
@@ -140,11 +161,33 @@ public:
     bool panelShowPinnedApps() const { return m_panelShowPinnedApps; }
     void setPanelShowPinnedApps(bool show);
 
+    bool panelShowClock() const { return m_panelShowClock; }
+    void setPanelShowClock(bool show);
+
+    bool panelShowLauncher() const { return m_panelShowLauncher; }
+    void setPanelShowLauncher(bool show);
+
+    bool panelShowTray() const { return m_panelShowTray; }
+    void setPanelShowTray(bool show);
+
     QString panelIconAlignment() const { return m_panelIconAlignment; }
     void setPanelIconAlignment(const QString &alignment);
 
     bool panelShowActiveIndicator() const { return m_panelShowActiveIndicator; }
     void setPanelShowActiveIndicator(bool show);
+
+    // Window controls & title bar
+    int windowTitleBarHeight() const { return m_windowTitleBarHeight; }
+    void setWindowTitleBarHeight(int px);
+
+    int windowControlSize() const { return m_windowControlSize; }
+    void setWindowControlSize(int px);
+
+    bool windowRoundedCorners() const { return m_windowRoundedCorners; }
+    void setWindowRoundedCorners(bool enabled);
+
+    bool windowCloseRedHover() const { return m_windowCloseRedHover; }
+    void setWindowCloseRedHover(bool enabled);
 
     // Wallpaper & widgets
     QString wallpaperPath() const { return m_wallpaperPath; }
@@ -214,7 +257,14 @@ public:
     Q_INVOKABLE bool isPinned(const QString &desktopId) const;
     Q_INVOKABLE void setWidgetPosition(const QString &widgetId, double normX, double normY);
     Q_INVOKABLE void setWidgetSize(const QString &widgetId, int w, int h);
+    Q_INVOKABLE void setWidgetSizePreset(const QString &widgetId, const QString &sizeKey);
     Q_INVOKABLE void setWidgetEnabled(const QString &widgetId, bool enabled);
+    Q_INVOKABLE void addWidget(const QString &widgetType);
+    Q_INVOKABLE void removeWidget(const QString &widgetId);
+    Q_INVOKABLE void moveWidgetOrder(const QString &widgetId, int delta);
+    Q_INVOKABLE void setWidgetOption(const QString &widgetId, const QString &key, const QVariant &value);
+    Q_INVOKABLE QVariantList widgetCatalog() const;
+    Q_INVOKABLE QVariantList widgetEntries() const;
     Q_INVOKABLE QVariantMap widgetConfig(const QString &widgetId) const;
     Q_INVOKABLE bool isWidgetEnabled(const QString &widgetId) const;
     Q_INVOKABLE void nextWallpaper();
@@ -222,6 +272,7 @@ public:
 
     Q_INVOKABLE void resetAppearanceDefaults();
     Q_INVOKABLE void resetPanelDefaults();
+    Q_INVOKABLE void resetWindowDefaults();
     Q_INVOKABLE void resetAnimationDefaults();
     Q_INVOKABLE void resetWidgetLayout();
 
@@ -240,7 +291,10 @@ signals:
     void iconThemeRevisionChanged();
 
     void panelVisibilityChanged();
+    void panelPositionChanged();
     void panelHeightChanged();
+    void panelIconSizeChanged();
+    void panelOpacityChanged();
     void panelWidthPercentChanged();
     void panelFloatingChanged();
     void panelHorizontalMarginChanged();
@@ -248,8 +302,16 @@ signals:
     void panelCornerRadiusChanged();
     void panelShowRunningAppsChanged();
     void panelShowPinnedAppsChanged();
+    void panelShowClockChanged();
+    void panelShowLauncherChanged();
+    void panelShowTrayChanged();
     void panelIconAlignmentChanged();
     void panelShowActiveIndicatorChanged();
+
+    void windowTitleBarHeightChanged();
+    void windowControlSizeChanged();
+    void windowRoundedCornersChanged();
+    void windowCloseRedHoverChanged();
 
     void wallpaperPathChanged();
     void wallpaperFitChanged();
@@ -285,19 +347,22 @@ private:
     bool m_showWindowLabels = true;
     bool m_use24HourClock = true;
     bool m_doNotDisturb = false;
-    QString m_accentColor = QStringLiteral("#2196F3");
+    QString m_accentColor = QStringLiteral("#D32F2F");
 
-    // Appearance defaults (iPadOS-referenced 10.1" FHD tablet sizing)
-    QString m_colorMode = QStringLiteral("dark");
+    // Appearance defaults (Material geometric minimal light + restrained red)
+    QString m_colorMode = QStringLiteral("light");
     QString m_fontFamily = QStringLiteral("Noto Sans");
     int m_fontSize = 15;
     double m_fontScale = 1.0;
     QString m_iconTheme; // empty -> auto-detect best installed (prefers Papirus-Dark)
     int m_iconThemeRevision = 0;
 
-    // Bottom panel defaults
+    // Panel / taskbar defaults
     QString m_panelVisibility = QStringLiteral("always");
+    QString m_panelPosition = QStringLiteral("bottom");
     int m_panelHeight = 64;
+    int m_panelIconSize = 28;
+    double m_panelOpacity = 0.96;
     int m_panelWidthPercent = 100;
     bool m_panelFloating = false;
     int m_panelHorizontalMargin = 16;
@@ -305,8 +370,17 @@ private:
     int m_panelCornerRadius = 20;
     bool m_panelShowRunningApps = true;
     bool m_panelShowPinnedApps = true;
+    bool m_panelShowClock = true;
+    bool m_panelShowLauncher = true;
+    bool m_panelShowTray = true;
     QString m_panelIconAlignment = QStringLiteral("left");
     bool m_panelShowActiveIndicator = true;
+
+    // Window control & title bar defaults (Windows 11-inspired touch controls)
+    int m_windowTitleBarHeight = 44;
+    int m_windowControlSize = 42;
+    bool m_windowRoundedCorners = true;
+    bool m_windowCloseRedHover = true;
 
     // Wallpaper & widgets
     QString m_wallpaperPath;

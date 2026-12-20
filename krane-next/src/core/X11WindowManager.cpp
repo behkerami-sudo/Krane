@@ -135,13 +135,15 @@ void X11WindowManager::setStickyAllDesktops(xcb_window_t win)
     );
 }
 
-void X11WindowManager::configureDockWindow(QWindow *window, int bottomHeight)
+void X11WindowManager::configureDockWindow(QWindow *window, int strutSize, const QString &edge)
 {
     if (!m_ewmhReady || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     setWindowType(win, m_ewmh._NET_WM_WINDOW_TYPE_DOCK);
     setStickyAllDesktops(win);
+
+    // Pre-map property hints for Openbox before initial mapping
     setWindowStateAtoms(win, {
         m_ewmh._NET_WM_STATE_STICKY,
         m_ewmh._NET_WM_STATE_ABOVE,
@@ -149,31 +151,64 @@ void X11WindowManager::configureDockWindow(QWindow *window, int bottomHeight)
         m_ewmh._NET_WM_STATE_SKIP_PAGER,
     });
 
-    updateDockStrut(window, bottomHeight);
+    // Post-map EWMH ClientMessages: Openbox ignores direct property changes on mapped windows
+    if (window->isVisible()) {
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_STICKY);
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_ABOVE);
+        sendWindowStateClientMessage(win, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_SKIP_TASKBAR, m_ewmh._NET_WM_STATE_SKIP_PAGER);
+        raiseWindow(window);
+    }
+
+    updateDockStrut(window, strutSize, edge);
 }
 
-void X11WindowManager::updateDockStrut(QWindow *window, int bottomHeight)
+void X11WindowManager::raiseWindow(QWindow *window)
+{
+    if (!m_conn || !window) return;
+    const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
+    if (win == XCB_WINDOW_NONE) return;
+    const uint32_t values[] = { XCB_STACK_MODE_ABOVE };
+    xcb_configure_window(m_conn, win, XCB_CONFIG_WINDOW_STACK_MODE, values);
+    xcb_flush(m_conn);
+}
+
+void X11WindowManager::updateDockStrut(QWindow *window, int strutSize, const QString &edge)
 {
     if (!m_ewmhReady || !m_screen || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
 
     QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
-    const QRect geom = screen ? screen->geometry() : QRect(0, 0, 1200, 1920);
+    const QRect geom = screen ? screen->geometry() : QRect(0, 0, 1920, 1200);
     const qreal dpr = screen ? screen->devicePixelRatio() : 1.0;
 
-    // EWMH bottom strut is measured from the bottom edge of the root window
-    const int rootHeight = static_cast<int>(m_screen->height_in_pixels);
-    const int screenBottomPx = qRound((geom.y() + geom.height()) * dpr);
-    const int offsetBelow = qMax(0, rootHeight - screenBottomPx);
-
-    const uint32_t strutHeight = static_cast<uint32_t>(qMax(0, offsetBelow + qRound(bottomHeight * dpr)));
     const uint32_t startX = static_cast<uint32_t>(qMax(0, qRound(geom.x() * dpr)));
     const uint32_t endX = static_cast<uint32_t>(qMax(0, qRound((geom.x() + geom.width() - 1) * dpr)));
 
     uint32_t partial[12] = {};
-    partial[3] = strutHeight;
-    partial[10] = startX;
-    partial[11] = endX;
+    uint32_t legacy[4] = {};
+
+    if (edge == QStringLiteral("top")) {
+        const int screenTopPx = qRound(geom.y() * dpr);
+        const uint32_t topStrut = (strutSize <= 0)
+            ? 0u
+            : static_cast<uint32_t>(qMax(0, screenTopPx + qRound(strutSize * dpr)));
+        partial[2] = topStrut;
+        partial[8] = startX;
+        partial[9] = endX;
+        legacy[2] = topStrut;
+    } else {
+        // EWMH bottom strut is measured from the bottom edge of the root window
+        const int rootHeight = static_cast<int>(m_screen->height_in_pixels);
+        const int screenBottomPx = qRound((geom.y() + geom.height()) * dpr);
+        const int offsetBelow = qMax(0, rootHeight - screenBottomPx);
+        const uint32_t bottomStrut = (strutSize <= 0)
+            ? 0u
+            : static_cast<uint32_t>(qMax(0, offsetBelow + qRound(strutSize * dpr)));
+        partial[3] = bottomStrut;
+        partial[10] = startX;
+        partial[11] = endX;
+        legacy[3] = bottomStrut;
+    }
 
     xcb_change_property(
         m_conn,
@@ -186,7 +221,6 @@ void X11WindowManager::updateDockStrut(QWindow *window, int bottomHeight)
         partial
     );
 
-    uint32_t legacy[4] = {0, 0, 0, strutHeight};
     xcb_change_property(
         m_conn,
         XCB_PROP_MODE_REPLACE,
@@ -246,7 +280,13 @@ void X11WindowManager::configureOverlayWindow(QWindow *window, bool keepAbove, b
     xcb_flush(m_conn);
 }
 
-void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1, uint32_t d2)
+void X11WindowManager::sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2)
+{
+    if (!m_ewmhReady || win == XCB_WINDOW_NONE) return;
+    sendClientMessage(win, m_ewmh._NET_WM_STATE, action, prop1, prop2, 2);
+}
+
+void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1, uint32_t d2, uint32_t d3)
 {
     if (!m_conn || !m_screen) return;
 
@@ -258,6 +298,7 @@ void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, u
     ev.data.data32[0] = d0;
     ev.data.data32[1] = d1;
     ev.data.data32[2] = d2;
+    ev.data.data32[3] = d3;
 
     xcb_send_event(
         m_conn,
@@ -276,7 +317,8 @@ void X11WindowManager::activateOrMinimize(quint64 windowId)
 
     bool isMinimized = false;
     bool isUrgent = false;
-    isWindowHiddenOrSkipTaskbar(win, isMinimized, isUrgent);
+    bool isMaximized = false;
+    isWindowHiddenOrSkipTaskbar(win, isMinimized, isUrgent, isMaximized);
 
     if (!isMinimized && m_activeWindowId == windowId && m_wmChangeStateAtom != XCB_ATOM_NONE) {
         sendClientMessage(win, m_wmChangeStateAtom, XCB_ICCCM_WM_STATE_ICONIC);
@@ -289,6 +331,24 @@ void X11WindowManager::activateOrMinimize(quint64 windowId)
     }
 
     sendClientMessage(win, m_ewmh._NET_ACTIVE_WINDOW, 2, XCB_CURRENT_TIME, static_cast<uint32_t>(m_activeWindowId));
+}
+
+void X11WindowManager::minimizeWindow(quint64 windowId)
+{
+    if (!m_ewmhReady || windowId == 0 || m_wmChangeStateAtom == XCB_ATOM_NONE) return;
+    sendClientMessage(static_cast<xcb_window_t>(windowId), m_wmChangeStateAtom, XCB_ICCCM_WM_STATE_ICONIC);
+}
+
+void X11WindowManager::maximizeOrRestoreWindow(quint64 windowId)
+{
+    if (!m_ewmhReady || windowId == 0) return;
+    const auto win = static_cast<xcb_window_t>(windowId);
+    sendWindowStateClientMessage(
+        win,
+        2 /* _NET_WM_STATE_TOGGLE */,
+        m_ewmh._NET_WM_STATE_MAXIMIZED_VERT,
+        m_ewmh._NET_WM_STATE_MAXIMIZED_HORZ
+    );
 }
 
 void X11WindowManager::closeWindow(quint64 windowId)
@@ -426,7 +486,8 @@ void X11WindowManager::updateWindowList()
 
         bool isMinimized = false;
         bool isUrgent = false;
-        if (isWindowHiddenOrSkipTaskbar(win, isMinimized, isUrgent)) {
+        bool isMaximized = false;
+        if (isWindowHiddenOrSkipTaskbar(win, isMinimized, isUrgent, isMaximized)) {
             continue;
         }
 
@@ -446,6 +507,7 @@ void X11WindowManager::updateWindowList()
             {QStringLiteral("desktop"), desktop},
             {QStringLiteral("active"), static_cast<quint64>(win) == m_activeWindowId},
             {QStringLiteral("minimized"), isMinimized},
+            {QStringLiteral("maximized"), isMaximized},
             {QStringLiteral("urgent"), isUrgent},
         });
     }
@@ -524,10 +586,11 @@ int X11WindowManager::readWindowDesktop(xcb_window_t win)
     return 0;
 }
 
-bool X11WindowManager::isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMinimized, bool &isUrgent)
+bool X11WindowManager::isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMinimized, bool &isUrgent, bool &isMaximized)
 {
     isMinimized = false;
     isUrgent = false;
+    isMaximized = false;
 
     xcb_ewmh_get_atoms_reply_t types{};
     if (xcb_ewmh_get_wm_window_type_reply(&m_ewmh, xcb_ewmh_get_wm_window_type(&m_ewmh, win), &types, nullptr)) {
@@ -550,6 +613,8 @@ bool X11WindowManager::isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMin
         xcb_ewmh_get_atoms_reply_wipe(&types);
     }
 
+    bool maxV = false;
+    bool maxH = false;
     xcb_ewmh_get_atoms_reply_t states{};
     if (xcb_ewmh_get_wm_state_reply(&m_ewmh, xcb_ewmh_get_wm_state(&m_ewmh, win), &states, nullptr)) {
         for (uint32_t i = 0; i < states.atoms_len; ++i) {
@@ -564,9 +629,16 @@ bool X11WindowManager::isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMin
             if (atom == m_ewmh._NET_WM_STATE_DEMANDS_ATTENTION) {
                 isUrgent = true;
             }
+            if (atom == m_ewmh._NET_WM_STATE_MAXIMIZED_VERT) {
+                maxV = true;
+            }
+            if (atom == m_ewmh._NET_WM_STATE_MAXIMIZED_HORZ) {
+                maxH = true;
+            }
         }
         xcb_ewmh_get_atoms_reply_wipe(&states);
     }
+    isMaximized = maxV && maxH;
 
     return false;
 }

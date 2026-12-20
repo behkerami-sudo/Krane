@@ -5,13 +5,16 @@
     "firefox.desktop",
     "lxqt-config.desktop"
   ],
-  "colorMode": "dark",
+  "colorMode": "light",
   "fontFamily": "Noto Sans",
   "fontSize": 15,
   "fontScale": 1.0,
   "iconTheme": "",
   "panelVisibility": "always",
+  "panelPosition": "bottom",
   "panelHeight": 64,
+  "panelIconSize": 28,
+  "panelOpacity": 0.96,
   "panelWidthPercent": 100,
   "panelFloating": false,
   "panelHorizontalMargin": 16,
@@ -19,12 +22,19 @@
   "panelCornerRadius": 20,
   "panelShowRunningApps": true,
   "panelShowPinnedApps": true,
+  "panelShowClock": true,
+  "panelShowLauncher": true,
+  "panelShowTray": true,
   "panelIconAlignment": "left",
   "panelShowActiveIndicator": true,
+  "windowTitleBarHeight": 44,
+  "windowControlSize": 42,
+  "windowRoundedCorners": true,
+  "windowCloseRedHover": true,
   "showWindowLabels": true,
   "use24HourClock": true,
   "doNotDisturb": false,
-  "accentColor": "#2196F3",
+  "accentColor": "#D32F2F",
   "wallpaperPath": "",
   "wallpaperFit": "crop",
   "wallpaperDir": "",
@@ -48,30 +58,52 @@
   "widgets": {
     "clock": {
       "enabled": true,
-      "x": 0.016,
-      "y": 0.024
+      "size": "medium",
+      "order": 0,
+      "x": 0.0125,
+      "y": 0.020
     },
     "weather": {
       "enabled": true,
-      "x": 0.172,
-      "y": 0.024,
-      "w": 284,
-      "h": 152
+      "size": "medium",
+      "order": 1,
+      "x": 0.192,
+      "y": 0.020
     },
     "calendar": {
       "enabled": true,
-      "x": 0.016,
+      "size": "medium",
+      "order": 2,
+      "x": 0.0125,
       "y": 0.172
     },
     "sysmon": {
       "enabled": true,
-      "x": 0.172,
+      "size": "medium",
+      "order": 3,
+      "x": 0.192,
       "y": 0.172
+    },
+    "battery": {
+      "enabled": true,
+      "size": "small",
+      "order": 4,
+      "x": 0.0125,
+      "y": 0.324
+    },
+    "quick": {
+      "enabled": true,
+      "size": "medium",
+      "order": 5,
+      "x": 0.102,
+      "y": 0.324
     },
     "media": {
       "enabled": true,
-      "x": 0.016,
-      "y": 0.320
+      "size": "medium",
+      "order": 6,
+      "x": 0.0125,
+      "y": 0.476
     }
   }
 }

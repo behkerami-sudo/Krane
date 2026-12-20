@@ -30,13 +30,16 @@ public:
     int workspaceCount() const override { return m_workspaceCount; }
     quint64 activeWindowId() const override { return m_activeWindowId; }
 
-    Q_INVOKABLE void configureDockWindow(QWindow *window, int bottomHeight) override;
+    Q_INVOKABLE void configureDockWindow(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) override;
     Q_INVOKABLE void configureDesktopWindow(QWindow *window) override;
     Q_INVOKABLE void configureOverlayWindow(QWindow *window, bool keepAbove = true, bool skipTaskbar = true,
                                             const QString &role = QStringLiteral("popup")) override;
-    Q_INVOKABLE void updateDockStrut(QWindow *window, int bottomHeight) override;
+    Q_INVOKABLE void updateDockStrut(QWindow *window, int strutSize, const QString &edge = QStringLiteral("bottom")) override;
+    Q_INVOKABLE void raiseWindow(QWindow *window) override;
 
     Q_INVOKABLE void activateOrMinimize(quint64 windowId) override;
+    Q_INVOKABLE void minimizeWindow(quint64 windowId) override;
+    Q_INVOKABLE void maximizeOrRestoreWindow(quint64 windowId) override;
     Q_INVOKABLE void closeWindow(quint64 windowId) override;
     Q_INVOKABLE void switchWorkspace(int index) override;
     Q_INVOKABLE void cycleWorkspace(int delta) override;
@@ -49,7 +52,8 @@ private:
     void setWindowType(xcb_window_t win, xcb_atom_t typeAtom);
     void setWindowStateAtoms(xcb_window_t win, const QList<xcb_atom_t> &atoms);
     void setStickyAllDesktops(xcb_window_t win);
-    void sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1 = 0, uint32_t d2 = 0);
+    void sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2 = XCB_ATOM_NONE);
+    void sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1 = 0, uint32_t d2 = 0, uint32_t d3 = 0);
     void ensureWindowPropertyMask(xcb_window_t win);
     void scheduleRefresh(bool includeWorkspaces);
 
@@ -60,7 +64,7 @@ private:
     QString readWindowTitle(xcb_window_t win);
     QString readWindowClass(xcb_window_t win);
     int readWindowDesktop(xcb_window_t win);
-    bool isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMinimized, bool &isUrgent);
+    bool isWindowHiddenOrSkipTaskbar(xcb_window_t win, bool &isMinimized, bool &isUrgent, bool &isMaximized);
     QString resolveIconNameForClass(const QString &wmClass) const;
 
     xcb_connection_t *m_conn = nullptr;

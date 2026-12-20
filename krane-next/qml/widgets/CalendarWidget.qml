@@ -1,11 +1,13 @@
 import QtQuick
 import KraneNext
 
-// Native iPadOS-inspired Calendar Widget using shared WidgetCard frame.
-// Lightweight pure QML; updates once per day at midnight with zero idle polling.
+// Flat Material geometric Calendar tile (small 1x1 today card, medium 2x1, large 2x2).
 WidgetCard {
     id: root
     widgetId: "calendar"
+
+    readonly property bool isSmall: sizePreset === "small" || width < 220
+    readonly property bool isLarge: sizePreset === "large" || height >= 240
 
     property string weekdayName: ""
     property string monthName: ""
@@ -45,32 +47,68 @@ WidgetCard {
         onTriggered: root.rebuildCalendar()
     }
 
+    // Small (1x1): crisp focused Today badge
+    Column {
+        visible: root.isSmall
+        anchors.centerIn: parent
+        spacing: 2
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: root.weekdayName
+            color: Theme.primary
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontXs
+            font.weight: Font.Bold
+            font.letterSpacing: 1.2
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: String(root.todayDate)
+            color: Theme.textPrimary
+            font.family: Theme.fontFamily
+            font.pixelSize: 52
+            font.weight: Font.Bold
+            lineHeight: 0.92
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: root.monthName.toUpperCase()
+            color: Theme.textMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: 10
+            font.weight: Font.Bold
+            font.letterSpacing: 1
+        }
+    }
+
+    // Medium (2x1) & Large (2x2): Today column + geometric mini month grid
     Row {
+        visible: !root.isSmall
         anchors.fill: parent
         spacing: 14
 
-        // Left column: bold Today summary
         Column {
-            width: 82
+            width: root.isLarge ? 96 : 80
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
             Text {
                 text: root.weekdayName
-                color: Theme.danger
+                color: Theme.primary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontXs
                 font.weight: Font.Bold
-                font.letterSpacing: 0.8
+                font.letterSpacing: 1.1
             }
 
             Text {
                 text: String(root.todayDate)
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
-                font.pixelSize: Math.max(32, Math.round(Theme.fontDisplay * 0.76))
-                font.weight: Font.Light
-                lineHeight: 0.95
+                font.pixelSize: root.isLarge ? 56 : 44
+                font.weight: Font.Bold
+                lineHeight: 0.92
             }
 
             Text {
@@ -84,7 +122,6 @@ WidgetCard {
             }
         }
 
-        // Subtle vertical divider separating Today from mini month grid
         Rectangle {
             width: 1
             height: parent.height - 6
@@ -92,11 +129,10 @@ WidgetCard {
             color: Theme.borderSubtle
         }
 
-        // Right column: compact 7-column month grid
         Column {
-            width: parent.width - 82 - 1 - 28
+            width: parent.width - (root.isLarge ? 96 : 80) - 1 - 28
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
+            spacing: root.isLarge ? 8 : 3
 
             Row {
                 width: parent.width
@@ -109,8 +145,8 @@ WidgetCard {
                         text: modelData
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
+                        font.pixelSize: root.isLarge ? 12 : 10
+                        font.weight: Font.Bold
                     }
                 }
             }
@@ -118,7 +154,7 @@ WidgetCard {
             Grid {
                 width: parent.width
                 columns: 7
-                rowSpacing: 1
+                rowSpacing: root.isLarge ? 6 : 1
 
                 Repeater {
                     model: root.dayCells
@@ -126,14 +162,14 @@ WidgetCard {
                         required property int modelData
                         readonly property bool isToday: modelData === root.todayDate
                         width: Math.floor(parent.width / 7)
-                        height: 15
+                        height: root.isLarge ? 26 : 16
 
                         Rectangle {
                             visible: isToday
                             anchors.centerIn: parent
-                            width: 17
-                            height: 17
-                            radius: 8.5
+                            width: root.isLarge ? 24 : 17
+                            height: width
+                            radius: width / 2
                             color: Theme.primary
                         }
 
@@ -141,9 +177,9 @@ WidgetCard {
                             visible: modelData > 0
                             anchors.centerIn: parent
                             text: String(modelData)
-                            color: isToday ? Theme.textOnPrimary : Theme.textSecondary
+                            color: isToday ? "#FFFFFF" : Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: root.isLarge ? 12 : 10
                             font.weight: isToday ? Font.Bold : Font.Normal
                         }
                     }

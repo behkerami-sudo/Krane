@@ -5,6 +5,7 @@ import KraneNext
 Window {
     id: panel
     property int strutHeight: 64
+    property string panelEdge: "bottom" // "bottom" | "top"
     property bool dockShown: true
     signal pointerLeftDock()
 
@@ -15,11 +16,14 @@ Window {
 
     property string clockTime: ""
     property string clockDate: ""
-    property bool dockWindowVisible: true
 
+    readonly property bool isTop: panelEdge === "top"
     readonly property bool isFloating: configService.panelFloating
     readonly property int effectiveRadius: isFloating ? configService.panelCornerRadius : 0
     readonly property bool centerIcons: configService.panelIconAlignment === "center"
+    readonly property int effectiveIconSize: Math.max(18, Math.min(configService.panelIconSize, panel.height - 18))
+    readonly property real effectiveOpacity: Math.max(0.5, Math.min(1.0, configService.panelOpacity))
+    readonly property real hideOffsetY: (isTop ? -1 : 1) * (height + (isFloating ? configService.panelBottomMargin : 0) + 12)
 
     function updateClock() {
         const now = new Date()
@@ -30,40 +34,103 @@ Window {
         clockTimer.restart()
     }
 
+    // Re-apply EWMH dock atoms, strut reservation, and X11 stacking above windows
+    function assertDockWindow() {
+        windowManager.configureDockWindow(panel, strutHeight, panelEdge)
+        if (dockShown && panel.visible) {
+            windowManager.raiseWindow(panel)
+        }
+    }
+
     function syncDockVisibility() {
         if (dockShown) {
             hideCommitTimer.stop()
-            if (!visible) visible = true
-            panelBody.opacity = 1.0
+            if (!panel.visible) {
+                panel.visible = true
+            }
+            panelBody.opacity = panel.effectiveOpacity
             dockSlide.y = 0
+            panel.assertDockWindow()
         } else {
             if (!Theme.motionActive) {
                 panelBody.opacity = 0.0
-                dockSlide.y = height + (isFloating ? configService.panelBottomMargin : 0) + 12
-                visible = false
+                dockSlide.y = panel.hideOffsetY
+                panel.visible = false
                 return
             }
             panelBody.opacity = 0.0
-            dockSlide.y = height + (isFloating ? configService.panelBottomMargin : 0) + 12
-            hideCommitTimer.interval = Theme.animDock + 15
+            dockSlide.y = panel.hideOffsetY
+            hideCommitTimer.interval = Theme.animDock + 20
             hideCommitTimer.restart()
         }
     }
 
     Component.onCompleted: {
-        windowManager.configureDockWindow(panel, strutHeight)
+        // Initial pre-map hint; post-map assertions fire in onVisibleChanged and boot timers
+        windowManager.configureDockWindow(panel, strutHeight, panelEdge)
         updateClock()
         syncDockVisibility()
+        bootReassertEarly.start()
+        bootReassertLate.start()
+    }
+
+    // Crucial X11/Openbox boot fix: re-apply EWMH dock states & raise AFTER window maps
+    onVisibleChanged: {
+        if (panel.visible && panel.dockShown) {
+            panel.assertDockWindow()
+        }
     }
 
     onDockShownChanged: syncDockVisibility()
-    onStrutHeightChanged: windowManager.updateDockStrut(panel, strutHeight)
-    onWidthChanged: windowManager.updateDockStrut(panel, strutHeight)
-    onHeightChanged: windowManager.updateDockStrut(panel, strutHeight)
+    onStrutHeightChanged: windowManager.updateDockStrut(panel, strutHeight, panelEdge)
+    onPanelEdgeChanged: panel.assertDockWindow()
+    onWidthChanged: windowManager.updateDockStrut(panel, strutHeight, panelEdge)
+    onHeightChanged: windowManager.updateDockStrut(panel, strutHeight, panelEdge)
+    onEffectiveOpacityChanged: {
+        if (panel.dockShown) panelBody.opacity = panel.effectiveOpacity
+    }
+
+    // Single-shot startup re-assertions guard against Openbox/picom finishing init after first frame
+    Timer {
+        id: bootReassertEarly
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (panel.dockShown) {
+                if (!panel.visible) panel.visible = true
+                panelBody.opacity = panel.effectiveOpacity
+                dockSlide.y = 0
+                panel.assertDockWindow()
+            }
+        }
+    }
+    Timer {
+        id: bootReassertLate
+        interval: 900
+        repeat: false
+        onTriggered: {
+            if (panel.dockShown) {
+                if (!panel.visible) panel.visible = true
+                panelBody.opacity = panel.effectiveOpacity
+                dockSlide.y = 0
+                panel.assertDockWindow()
+            }
+        }
+    }
 
     Connections {
         target: configService
         function onUse24HourClockChanged() { panel.updateClock() }
+    }
+
+    // Keep dock reliably raised above newly launched or restored windows
+    Connections {
+        target: windowManager
+        function onWindowsChanged() {
+            if (panel.dockShown && panel.visible) {
+                windowManager.raiseWindow(panel)
+            }
+        }
     }
 
     Connections {
@@ -72,13 +139,12 @@ Window {
             trayMenuWin.serviceId = serviceId
             trayMenuWin.items = menuItems
             trayMenuWin.x = Math.max(8, Math.min(gx - Math.round(trayMenuWin.width / 2), panel.x + panel.width - trayMenuWin.width - 8))
-            trayMenuWin.y = panel.y - trayMenuWin.height - 6
+            trayMenuWin.y = panel.isTop ? (panel.y + panel.height + 6) : (panel.y - trayMenuWin.height - 6)
             trayMenuWin.visible = true
             trayMenuWin.requestActivate()
         }
     }
 
-    // Single-shot timer hides the X11 window only after the GPU slide-out animation completes
     Timer {
         id: hideCommitTimer
         repeat: false
@@ -89,10 +155,9 @@ Window {
         }
     }
 
-    // Single-shot leave debounce (stopped when hovered or hidden — zero continuous polling)
     Timer {
         id: autoHideLeaveTimer
-        interval: 850
+        interval: 900
         repeat: false
         onTriggered: {
             if (!dockHover.hovered && !shellState.anyPopupOpen) {
@@ -151,9 +216,9 @@ Window {
         radius: panel.effectiveRadius
         color: windowManager.compositorActive ? Theme.bgPanel : Theme.bgPanelOpaque
         border.width: panel.isFloating ? 1 : 0
-        border.color: Theme.borderStrong
+        border.color: Theme.borderSubtle
         clip: true
-        opacity: 1.0
+        opacity: panel.effectiveOpacity
 
         transform: Translate {
             id: dockSlide
@@ -161,8 +226,7 @@ Window {
             Behavior on y {
                 NumberAnimation {
                     duration: Theme.animDock
-                    easing.type: panel.dockShown ? Theme.easeSpring : Theme.easeIn
-                    easing.overshoot: panel.dockShown ? Theme.springOvershoot * 0.45 : 0.0
+                    easing.type: panel.dockShown ? Theme.easeOut : Theme.easeIn
                 }
             }
         }
@@ -188,30 +252,32 @@ Window {
             }
         }
 
-        // Subtle top hairline divider for full-width mode
+        // Crisp hairline divider on inner screen-facing edge
         Rectangle {
             visible: !panel.isFloating
-            anchors.top: parent.top
+            anchors.top: panel.isTop ? undefined : parent.top
+            anchors.bottom: panel.isTop ? parent.bottom : undefined
             anchors.left: parent.left
             anchors.right: parent.right
             height: 1
             color: Theme.borderSubtle
         }
 
-        // Touch swipe-up gesture on dock opens Start Drawer
+        // Touch swipe gesture toward center opens App Library
         DragHandler {
-            id: swipeUpHandler
+            id: swipeHandler
             target: null
             xAxis.enabled: false
             yAxis.enabled: true
             onActiveChanged: {
-                if (!active && translation.y < -28) {
-                    shellState.togglePopup("launcher")
+                if (!active) {
+                    if (panel.isTop && translation.y > 26) shellState.togglePopup("launcher")
+                    else if (!panel.isTop && translation.y < -26) shellState.togglePopup("launcher")
                 }
             }
         }
 
-        // Left fixed controls: Start button + Palette
+        // Left controls: App Launcher + Search Palette
         Row {
             id: leftControls
             anchors.left: parent.left
@@ -220,9 +286,10 @@ Window {
             height: parent.height - 8
             spacing: 6
 
-            // Start button (Remix 4-dot geometric emblem)
+            // Minimal geometric 4-square App Launcher button
             Rectangle {
                 id: startBtn
+                visible: configService.panelShowLauncher
                 width: Theme.touchTarget
                 height: Math.min(parent.height, Theme.touchTarget)
                 radius: Theme.radiusMd
@@ -232,8 +299,6 @@ Window {
                     if (startMouse.containsMouse) return Theme.bgSurfaceHover
                     return "transparent"
                 }
-                border.width: shellState.launcherOpen ? 1 : 0
-                border.color: Theme.primary
                 scale: startMouse.pressed ? Theme.pressScale : 1.0
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -251,7 +316,7 @@ Window {
                             width: 7
                             height: 7
                             radius: 2
-                            color: index === 0 ? Theme.accent : Theme.primary
+                            color: index === 0 ? Theme.primary : Theme.textPrimary
                         }
                     }
                 }
@@ -265,7 +330,7 @@ Window {
                 }
             }
 
-            // Quick Command Palette trigger
+            // Command Palette trigger
             Rectangle {
                 width: Theme.controlHeight
                 height: Math.min(parent.height, Theme.controlHeight)
@@ -303,7 +368,7 @@ Window {
             }
         }
 
-        // Center/Left-aligned App Dock Region (bounded cleanly between leftControls & rightRow)
+        // Center / Left-aligned App Dock Region
         Item {
             id: appRegion
             anchors.left: leftControls.right
@@ -333,25 +398,19 @@ Window {
                         model: appIndex.pinnedAppEntries(configService.pinnedApps)
                         delegate: Rectangle {
                             required property var modelData
-                            width: Math.min(panel.height - 10, Theme.touchTarget)
+                            width: Math.max(Theme.touchTarget, panel.effectiveIconSize + 14)
                             height: Math.min(appRegion.height, Theme.touchTarget)
                             radius: Theme.radiusMd
                             color: pinMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
-                            scale: pinMouse.pressed ? Theme.pressScale : (pinMouse.containsMouse && Theme.motionActive ? 1.06 : 1.0)
+                            scale: pinMouse.pressed ? Theme.pressScale : 1.0
 
-                            Behavior on scale {
-                                NumberAnimation {
-                                    duration: Theme.animInstant
-                                    easing.type: Theme.easeSpring
-                                    easing.overshoot: Theme.springOvershoot * 0.55
-                                }
-                            }
+                            Behavior on scale { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                             AppIcon {
                                 anchors.centerIn: parent
                                 iconName: modelData.icon || "application-x-executable"
-                                size: Math.max(22, Math.min(Theme.iconDock, panel.height - 26))
+                                size: panel.effectiveIconSize
                             }
 
                             MouseArea {
@@ -411,16 +470,16 @@ Window {
 
                         Row {
                             anchors.fill: parent
-                            anchors.leftMargin: configService.showWindowLabels ? 11 : 0
-                            anchors.rightMargin: configService.showWindowLabels ? 11 : 0
-                            spacing: configService.showWindowLabels ? 9 : 0
+                            anchors.leftMargin: configService.showWindowLabels ? 10 : 0
+                            anchors.rightMargin: configService.showWindowLabels ? 10 : 0
+                            spacing: configService.showWindowLabels ? 8 : 0
 
                             AppIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.horizontalCenter: configService.showWindowLabels ? undefined : parent.horizontalCenter
                                 iconName: modelData.iconName || "application-x-executable"
-                                size: Math.max(20, Math.min(Theme.iconLg, panel.height - 28))
-                                opacity: isMinimized ? 0.55 : 1.0
+                                size: Math.max(18, Math.min(panel.effectiveIconSize, panel.height - 24))
+                                opacity: isMinimized ? 0.50 : 1.0
                             }
 
                             Text {
@@ -436,25 +495,18 @@ Window {
                             }
                         }
 
-                        // Elegant iPadOS-inspired active indicator pill
+                        // Flat geometric active indicator bar
                         Rectangle {
                             visible: configService.panelShowActiveIndicator
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 3
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: isActive ? 26 : (isMinimized ? 8 : 14)
+                            width: isActive ? 24 : (isMinimized ? 8 : 12)
                             height: 3
-                            radius: 2
+                            radius: 1.5
                             color: isUrgent ? Theme.warning : (isActive ? Theme.primary : Theme.textMuted)
-                            opacity: isActive ? 1.0 : 0.72
 
-                            Behavior on width {
-                                NumberAnimation {
-                                    duration: Theme.animFast
-                                    easing.type: Theme.easeSpring
-                                    easing.overshoot: Theme.springOvershoot * 0.5
-                                }
-                            }
+                            Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
                         }
 
@@ -503,7 +555,7 @@ Window {
                         height: Math.min(panel.height - 14, Theme.touchMode ? 34 : 24)
                         radius: 8
                         color: isCurrent
-                            ? Theme.primary
+                            ? Theme.tileContrastBg
                             : (wsMouse.containsMouse ? Theme.bgSurfaceHover : (occupied ? Theme.dockChipOccupied : Theme.dockChipEmpty))
                         scale: wsMouse.pressed ? Theme.pressScale : 1.0
 
@@ -514,7 +566,7 @@ Window {
                         Text {
                             anchors.centerIn: parent
                             text: String((modelData.index || 0) + 1)
-                            color: isCurrent ? Theme.textOnPrimary : (occupied ? Theme.textPrimary : Theme.textMuted)
+                            color: isCurrent ? Theme.tileContrastText : (occupied ? Theme.textPrimary : Theme.textMuted)
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs
                             font.weight: isCurrent ? Font.DemiBold : Font.Normal
@@ -543,7 +595,7 @@ Window {
 
             // StatusNotifierItem System Tray
             Row {
-                visible: trayService.items.length > 0
+                visible: configService.panelShowTray && trayService.items.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
@@ -624,8 +676,6 @@ Window {
                 color: shellState.controlCenterOpen
                     ? Theme.primarySoft
                     : (statusMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
-                border.width: shellState.controlCenterOpen ? 1 : 0
-                border.color: Theme.primary
                 scale: statusMouse.pressed ? Theme.pressScale : 1.0
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -634,7 +684,7 @@ Window {
                 Row {
                     id: statusRow
                     anchors.centerIn: parent
-                    spacing: 9
+                    spacing: 8
 
                     AppIcon {
                         iconName: networkService.statusIcon
@@ -673,6 +723,7 @@ Window {
                                 : Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontXs
+                            font.weight: Font.Medium
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -689,6 +740,7 @@ Window {
 
             // Clock
             Rectangle {
+                visible: configService.panelShowClock
                 height: Math.min(panel.height - 8, Theme.touchTarget)
                 width: clockCol.implicitWidth + 16
                 radius: Theme.radiusMd
@@ -727,7 +779,7 @@ Window {
                 }
             }
 
-            // Notification Bell + unread badge
+            // Notification Bell + restrained red unread badge
             Rectangle {
                 width: Theme.controlHeight
                 height: Math.min(panel.height - 10, Theme.controlHeight)
@@ -736,8 +788,6 @@ Window {
                 color: shellState.notificationsOpen
                     ? Theme.primarySoft
                     : (bellMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
-                border.width: shellState.notificationsOpen ? 1 : 0
-                border.color: Theme.primary
                 scale: bellMouse.pressed ? Theme.pressScale : 1.0
 
                 Behavior on scale { NumberAnimation { duration: Theme.animInstant } }
@@ -748,7 +798,7 @@ Window {
                         ? "notifications-disabled"
                         : "preferences-desktop-notification-bell"
                     size: Theme.iconSm
-                    opacity: notificationService.doNotDisturb ? 0.65 : 1.0
+                    opacity: notificationService.doNotDisturb ? 0.60 : 1.0
                 }
 
                 Rectangle {

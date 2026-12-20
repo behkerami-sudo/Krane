@@ -1,12 +1,12 @@
 import QtQuick
 import KraneNext
 
-// Shared base surface for every Krane Next desktop widget.
-// Centralizes background color, radius, subtle top highlight, GPU-cheap shadow lip,
-// edit-mode drag handling, and optional corner resize so every widget feels unified.
+// Strictly flat shared base surface for every Krane Next desktop widget.
+// Zero drop shadows, zero gradients, consistent rounded corners and grid sizing.
 Item {
     id: root
     property string widgetId: ""
+    property string sizePreset: "medium" // "small" | "medium" | "large"
     property bool editMode: false
     property bool resizable: false
     property int minW: Theme.widgetMinWidth
@@ -15,54 +15,30 @@ Item {
     property int maxH: Theme.widgetMaxHeight
     property int contentPadding: Theme.widgetPadding
     property bool pressedFeedback: false
+    property bool contrastSurface: false
 
     default property alias contentData: body.data
 
     signal movedTo(real px, real py)
     signal resizedTo(int w, int h)
 
-    width: Theme.widgetWidth
-    height: Theme.widgetHeight
-    scale: (!editMode && pressedFeedback) ? 0.985 : 1.0
+    width: Theme.widgetWidthForSize(sizePreset)
+    height: Theme.widgetHeightForSize(sizePreset)
+    scale: (!editMode && pressedFeedback) ? Theme.pressScale : 1.0
 
     Behavior on scale {
         NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut }
     }
 
-    // Subtle GPU-cheap offset shadow (no blur shaders on MT8183 Mali-G72)
-    Rectangle {
-        anchors.fill: surface
-        anchors.topMargin: 3
-        anchors.bottomMargin: -3
-        radius: surface.radius
-        color: Theme.shadowSoft
-    }
-
-    // Unified widget card surface
+    // Flat geometric widget surface (no drop shadow, no bevel highlight)
     Rectangle {
         id: surface
         anchors.fill: parent
         radius: Theme.widgetRadius
-        color: (typeof windowManager !== "undefined" && !windowManager.compositorActive)
-            ? Theme.bgWidgetOpaque
-            : Theme.bgWidget
+        color: root.contrastSurface ? Theme.tileContrastBg : Theme.bgWidget
         border.width: root.editMode ? 2 : 1
-        border.color: root.editMode ? Theme.primary : Theme.borderSubtle
+        border.color: root.editMode ? Theme.primary : (root.contrastSurface ? "transparent" : Theme.borderSubtle)
         clip: true
-
-        // Crisp iPadOS-style 1px top inner highlight
-        Rectangle {
-            visible: !root.editMode
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: surface.radius * 0.65
-            anchors.rightMargin: surface.radius * 0.65
-            anchors.topMargin: 1
-            height: 1
-            color: Theme.borderTopHighlight
-            opacity: 0.75
-        }
 
         Item {
             id: body
@@ -84,21 +60,20 @@ Item {
     // Optional Edit Mode bottom-right touch-friendly resize handle
     Item {
         visible: root.editMode && root.resizable
-        width: 28
-        height: 28
+        width: 30
+        height: 30
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         z: 10
 
         Rectangle {
-            width: 11
-            height: 11
+            width: 12
+            height: 12
             radius: 3
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 6
             color: Theme.primary
-            opacity: resizeArea.pressed ? 1.0 : 0.85
         }
 
         MouseArea {

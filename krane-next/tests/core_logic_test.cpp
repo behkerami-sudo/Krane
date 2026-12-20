@@ -154,6 +154,15 @@ void testPanelAndMotionHelpers()
     expect(isValidPanelAlignment("center"), "panel alignment center valid");
     expect(!isValidPanelAlignment("right"), "panel alignment invalid rejected");
 
+    expect(isValidPanelPosition("bottom"), "panel position bottom valid");
+    expect(isValidPanelPosition("top"), "panel position top valid");
+    expect(!isValidPanelPosition("left"), "panel position invalid rejected");
+
+    expect(isValidWidgetSize("small"), "widget size small valid");
+    expect(isValidWidgetSize("medium"), "widget size medium valid");
+    expect(isValidWidgetSize("large"), "widget size large valid");
+    expect(!isValidWidgetSize("huge"), "widget size invalid rejected");
+
     expect(isValidAnimationIntensity("subtle"), "intensity subtle valid");
     expect(isValidAnimationIntensity("balanced"), "intensity balanced valid");
     expect(isValidAnimationIntensity("expressive"), "intensity expressive valid");
@@ -171,12 +180,24 @@ void testPanelAndMotionHelpers()
     expectNear(clampFontScale(2.0), 1.5, 1e-9, "fontScale max clamp 1.5");
     expect(clampPanelHeight(20) == 36, "panelHeight min clamp 36");
     expect(clampPanelHeight(99) == 84, "panelHeight max clamp 84");
+    expect(clampPanelIconSize(10) == 18, "panelIconSize min clamp 18");
+    expect(clampPanelIconSize(28) == 28, "panelIconSize passthrough 28");
+    expect(clampPanelIconSize(64) == 44, "panelIconSize max clamp 44");
+    expectNear(clampPanelOpacity(0.1), 0.5, 1e-9, "panelOpacity min clamp 0.5");
+    expectNear(clampPanelOpacity(0.9), 0.9, 1e-9, "panelOpacity passthrough 0.9");
+    expectNear(clampPanelOpacity(1.5), 1.0, 1e-9, "panelOpacity max clamp 1.0");
     expect(clampPanelWidthPercent(10) == 40, "panelWidthPercent min clamp 40");
     expect(clampPanelWidthPercent(120) == 100, "panelWidthPercent max clamp 100");
     expect(clampPanelMargin(-5) == 0, "panelMargin min clamp 0");
     expect(clampPanelMargin(64) == 48, "panelMargin max clamp 48");
     expect(clampCornerRadius(-1) == 0, "cornerRadius min clamp 0");
     expect(clampCornerRadius(50) == 32, "cornerRadius max clamp 32");
+    expect(clampWindowControlSize(20) == 34, "windowControlSize min clamp 34");
+    expect(clampWindowControlSize(42) == 42, "windowControlSize passthrough 42");
+    expect(clampWindowControlSize(64) == 48, "windowControlSize max clamp 48");
+    expect(clampWindowTitleBarHeight(20) == 36, "windowTitleBarHeight min clamp 36");
+    expect(clampWindowTitleBarHeight(44) == 44, "windowTitleBarHeight passthrough 44");
+    expect(clampWindowTitleBarHeight(72) == 56, "windowTitleBarHeight max clamp 56");
     expectNear(clampAnimationSpeed(0.1), 0.5, 1e-9, "animSpeed min clamp 0.5");
     expectNear(clampAnimationSpeed(5.0), 2.0, 1e-9, "animSpeed max clamp 2.0");
 
@@ -227,22 +248,29 @@ void testWeatherHelpers()
     expectNear(celsiusToDisplayTemp(100.0, "F"), 212.0, 1e-9, "100C -> 212F");
 
     expect(wmoWeatherCategory(0) == "clear", "WMO 0 -> clear");
-    expect(wmoWeatherCategory(1) == "partly-cloudy", "WMO 1 -> partly-cloudy");
-    expect(wmoWeatherCategory(2) == "partly-cloudy", "WMO 2 -> partly-cloudy");
-    expect(wmoWeatherCategory(3) == "cloudy", "WMO 3 -> cloudy");
+    expect(wmoWeatherCategory(1) == "few-clouds", "WMO 1 -> few-clouds");
+    expect(wmoWeatherCategory(2) == "scattered-clouds", "WMO 2 -> scattered-clouds");
+    expect(wmoWeatherCategory(3) == "overcast", "WMO 3 -> overcast");
     expect(wmoWeatherCategory(45) == "fog", "WMO 45 -> fog");
     expect(wmoWeatherCategory(48) == "fog", "WMO 48 -> fog");
-    expect(wmoWeatherCategory(51) == "rain", "WMO 51 -> rain");
+    expect(wmoWeatherCategory(51) == "drizzle", "WMO 51 -> drizzle");
+    expect(wmoWeatherCategory(57) == "drizzle", "WMO 57 -> drizzle");
     expect(wmoWeatherCategory(63) == "rain", "WMO 63 -> rain");
     expect(wmoWeatherCategory(81) == "rain", "WMO 81 -> rain");
     expect(wmoWeatherCategory(73) == "snow", "WMO 73 -> snow");
     expect(wmoWeatherCategory(85) == "snow", "WMO 85 -> snow");
     expect(wmoWeatherCategory(95) == "thunderstorm", "WMO 95 -> thunderstorm");
     expect(wmoWeatherCategory(99) == "thunderstorm", "WMO 99 -> thunderstorm");
-    expect(wmoWeatherCategory(999) == "cloudy", "WMO unknown -> cloudy");
+    expect(wmoWeatherCategory(999) == "broken-clouds", "WMO unknown -> broken-clouds");
 
     expect(wmoWeatherLabel(0) == "Clear Sky", "WMO 0 label");
+    expect(wmoWeatherLabel(1) == "Few Clouds", "WMO 1 label");
+    expect(wmoWeatherLabel(2) == "Scattered Clouds", "WMO 2 label");
+    expect(wmoWeatherLabel(3) == "Overcast", "WMO 3 label");
+    expect(wmoWeatherLabel(48) == "Mist & Fog", "WMO 48 label");
+    expect(wmoWeatherLabel(51) == "Light Drizzle", "WMO 51 label");
     expect(wmoWeatherLabel(95) == "Thunderstorm", "WMO 95 label");
+    expect(wmoWeatherLabel(999) == "Broken Clouds", "WMO unknown label");
 }
 
 } // namespace

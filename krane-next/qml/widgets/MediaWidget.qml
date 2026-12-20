@@ -1,48 +1,78 @@
 import QtQuick
 import KraneNext
 
+// Flat Material geometric Now Playing tile (small 1x1, medium 2x1, large 2x2).
 WidgetCard {
     id: root
     widgetId: "media"
 
+    readonly property bool isSmall: sizePreset === "small" || width < 220
+    readonly property bool isLarge: sizePreset === "large" || height >= 240
+
     Column {
         anchors.fill: parent
-        spacing: 10
+        spacing: root.isLarge ? 14 : 10
 
-        // Consistent widget header row
         Row {
             width: parent.width
 
             Text {
-                text: "NOW PLAYING"
+                text: "MEDIA"
                 color: Theme.textMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontXs
                 font.weight: Font.Bold
-                font.letterSpacing: 1
-                width: parent.width - 78
+                font.letterSpacing: 1.1
+                width: root.isSmall ? parent.width : (parent.width - 78)
             }
 
             Text {
-                visible: mprisService.hasPlayer
-                text: mprisService.playing ? "Playing" : "Paused"
-                color: mprisService.playing ? Theme.primary : Theme.textSecondary
+                visible: !root.isSmall && mprisService.hasPlayer
+                text: mprisService.playing ? "PLAYING" : "PAUSED"
+                color: mprisService.playing ? Theme.primary : Theme.textMuted
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontXs
-                font.weight: Font.Medium
+                font.pixelSize: 10
+                font.weight: Font.Bold
                 horizontalAlignment: Text.AlignRight
                 width: 78
             }
         }
 
-        // Main media row: artwork + track metadata
+        // Small (1x1): centered play/pause tile
+        Column {
+            visible: root.isSmall
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 8
+
+            ActionButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                glyph: mprisService.playing ? "⏸" : "▶"
+                iconSize: 22
+                implicitHeight: 46
+                horizontalPadding: 18
+                active: mprisService.hasPlayer
+                onClicked: if (mprisService.hasPlayer) mprisService.playPause()
+            }
+            Text {
+                width: root.width - Theme.widgetPadding * 2
+                horizontalAlignment: Text.AlignHCenter
+                text: mprisService.hasPlayer ? (mprisService.title || mprisService.playerName) : "No media"
+                color: Theme.textSecondary
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontXs
+                elide: Text.ElideRight
+            }
+        }
+
+        // Medium (2x1) & Large (2x2): artwork + metadata + playback buttons
         Row {
+            visible: !root.isSmall
             width: parent.width
             spacing: 12
 
             Rectangle {
-                width: 56
-                height: 56
+                width: root.isLarge ? 92 : 62
+                height: root.isLarge ? 92 : 62
                 radius: Theme.radiusMd
                 color: Theme.bgControl
                 border.width: 1
@@ -61,14 +91,14 @@ WidgetCard {
                     visible: mprisService.artUrl.length === 0
                     anchors.centerIn: parent
                     iconName: "multimedia-player"
-                    size: Theme.iconLg
-                    opacity: mprisService.hasPlayer ? 0.95 : 0.65
+                    size: root.isLarge ? 36 : Theme.iconLg
+                    opacity: mprisService.hasPlayer ? 0.95 : 0.55
                 }
             }
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 68
+                width: parent.width - (root.isLarge ? 104 : 74)
                 spacing: 3
 
                 Text {
@@ -78,7 +108,7 @@ WidgetCard {
                         : "Nothing playing"
                     color: mprisService.hasPlayer ? Theme.textPrimary : Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontMd
+                    font.pixelSize: root.isLarge ? Theme.fontLg : Theme.fontMd
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -87,7 +117,7 @@ WidgetCard {
                     width: parent.width
                     text: mprisService.hasPlayer
                         ? (mprisService.artist.length > 0 ? mprisService.artist : mprisService.playerName)
-                        : "Start music to control playback"
+                        : "Start audio to control playback"
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontXs
@@ -97,28 +127,28 @@ WidgetCard {
                 Row {
                     visible: mprisService.hasPlayer
                     spacing: 6
-                    topPadding: 3
+                    topPadding: 4
 
                     ActionButton {
                         glyph: "⏮"
                         iconSize: 16
-                        implicitHeight: 30
-                        horizontalPadding: 9
+                        implicitHeight: 34
+                        horizontalPadding: 10
                         onClicked: mprisService.previous()
                     }
                     ActionButton {
                         glyph: mprisService.playing ? "⏸" : "▶"
                         iconSize: 16
-                        implicitHeight: 30
-                        horizontalPadding: 10
+                        implicitHeight: 34
+                        horizontalPadding: 12
                         active: true
                         onClicked: mprisService.playPause()
                     }
                     ActionButton {
                         glyph: "⏭"
                         iconSize: 16
-                        implicitHeight: 30
-                        horizontalPadding: 9
+                        implicitHeight: 34
+                        horizontalPadding: 10
                         onClicked: mprisService.next()
                     }
                 }

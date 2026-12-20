@@ -331,6 +331,16 @@ inline bool isValidPanelAlignment(std::string_view align)
     return align == "left" || align == "center";
 }
 
+inline bool isValidPanelPosition(std::string_view pos)
+{
+    return pos == "bottom" || pos == "top";
+}
+
+inline bool isValidWidgetSize(std::string_view sizeKey)
+{
+    return sizeKey == "small" || sizeKey == "medium" || sizeKey == "large";
+}
+
 inline bool isValidAnimationIntensity(std::string_view intensity)
 {
     return intensity == "subtle" || intensity == "balanced" || intensity == "expressive";
@@ -354,9 +364,13 @@ inline double clampDouble(double v, double lo, double hi)
 inline int clampFontSize(int px) { return clampInt(px, 10, 20); }
 inline double clampFontScale(double s) { return clampDouble(s, 0.8, 1.5); }
 inline int clampPanelHeight(int px) { return clampInt(px, 36, 84); }
+inline int clampPanelIconSize(int px) { return clampInt(px, 18, 44); }
+inline double clampPanelOpacity(double op) { return clampDouble(op, 0.5, 1.0); }
 inline int clampPanelWidthPercent(int pct) { return clampInt(pct, 40, 100); }
 inline int clampPanelMargin(int px) { return clampInt(px, 0, 48); }
 inline int clampCornerRadius(int px) { return clampInt(px, 0, 32); }
+inline int clampWindowControlSize(int px) { return clampInt(px, 34, 48); }
+inline int clampWindowTitleBarHeight(int px) { return clampInt(px, 36, 56); }
 inline double clampAnimationSpeed(double s) { return clampDouble(s, 0.5, 2.0); }
 
 // Computes lightweight GPU-friendly animation duration in milliseconds.
@@ -421,15 +435,17 @@ inline double celsiusToDisplayTemp(double tempC, std::string_view unit)
     return tempC;
 }
 
-// Maps Open-Meteo WMO weather interpretation codes to Krane's 7 weather icon categories:
-// clear, partly-cloudy, cloudy, rain, thunderstorm, snow, fog.
+// Maps Open-Meteo WMO weather interpretation codes to Krane's 10 distinct weather categories:
+// clear, few-clouds, scattered-clouds, broken-clouds, overcast, drizzle, rain, thunderstorm, snow, fog.
 inline std::string_view wmoWeatherCategory(int code)
 {
     if (code == 0) return "clear";
-    if (code == 1 || code == 2) return "partly-cloudy";
-    if (code == 3) return "cloudy";
+    if (code == 1) return "few-clouds";
+    if (code == 2) return "scattered-clouds";
+    if (code == 3) return "overcast";
     if (code == 45 || code == 48) return "fog";
-    if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
+    if (code >= 51 && code <= 57) return "drizzle";
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
         return "rain";
     }
     if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
@@ -438,18 +454,18 @@ inline std::string_view wmoWeatherCategory(int code)
     if (code == 95 || code == 96 || code == 99) {
         return "thunderstorm";
     }
-    return "cloudy";
+    return "broken-clouds";
 }
 
 inline std::string_view wmoWeatherLabel(int code)
 {
     switch (code) {
     case 0: return "Clear Sky";
-    case 1: return "Mainly Clear";
-    case 2: return "Partly Cloudy";
-    case 3: return "Cloudy";
+    case 1: return "Few Clouds";
+    case 2: return "Scattered Clouds";
+    case 3: return "Overcast";
     case 45: return "Fog";
-    case 48: return "Rime Fog";
+    case 48: return "Mist & Fog";
     case 51: return "Light Drizzle";
     case 53: return "Drizzle";
     case 55: return "Dense Drizzle";
@@ -472,7 +488,7 @@ inline std::string_view wmoWeatherLabel(int code)
     case 95: return "Thunderstorm";
     case 96:
     case 99: return "Severe Thunderstorm";
-    default: return "Cloudy";
+    default: return "Broken Clouds";
     }
 }
 

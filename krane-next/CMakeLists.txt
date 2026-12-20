@@ -102,6 +102,7 @@ set(KRANE_QML_FILES
     qml/components/SegmentedControl.qml
     qml/components/WeatherIcon.qml
     qml/components/ProgramIconTile.qml
+    qml/components/WindowTitleBar.qml
     qml/windows/DesktopLayer.qml
     qml/windows/BottomPanel.qml
     qml/windows/StartDrawer.qml
@@ -114,6 +115,8 @@ set(KRANE_QML_FILES
     qml/widgets/ClockWidget.qml
     qml/widgets/CalendarWidget.qml
     qml/widgets/SystemMonitorWidget.qml
+    qml/widgets/BatteryWidget.qml
+    qml/widgets/QuickSettingsWidget.qml
     qml/widgets/MediaWidget.qml
     qml/widgets/WeatherWidget.qml
 )
@@ -204,6 +207,10 @@ install(FILES
     config/picom.conf
     config/default-config.json
     DESTINATION ${CMAKE_INSTALL_DATADIR}/krane-next
+)
+
+install(FILES config/openbox-theme/KraneNext/openbox-3/themerc
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/themes/KraneNext/openbox-3
 )
 
 install(FILES config/krane-next.service

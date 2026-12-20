@@ -8,12 +8,14 @@ QtObject {
     readonly property var targetScreen: Qt.application.screens.length > 0 ? Qt.application.screens[0] : null
     readonly property int screenX: targetScreen ? targetScreen.virtualX : 0
     readonly property int screenY: targetScreen ? targetScreen.virtualY : 0
-    readonly property int screenW: targetScreen ? targetScreen.width : 1200
-    readonly property int screenH: targetScreen ? targetScreen.height : 1920
+    readonly property int screenW: targetScreen ? targetScreen.width : 1920
+    readonly property int screenH: targetScreen ? targetScreen.height : 1200
 
-    // Bottom panel dimensions & visibility math
+    // Panel / taskbar dimensions, position & visibility math
+    readonly property string panelPos: configService.panelPosition === "top" ? "top" : "bottom"
+    readonly property bool isTopPanel: panelPos === "top"
     readonly property int panelH: configService.panelHeight
-    readonly property int panelBottomGap: configService.panelFloating ? configService.panelBottomMargin : 0
+    readonly property int panelEdgeGap: configService.panelFloating ? configService.panelBottomMargin : 0
     readonly property int panelSideMargin: (configService.panelFloating || configService.panelWidthPercent < 100) ? configService.panelHorizontalMargin : 0
     readonly property int targetPanelW: {
         const pctW = Math.round(shell.screenW * (configService.panelWidthPercent / 100.0))
@@ -21,12 +23,12 @@ QtObject {
         return Math.max(Math.min(280, maxW), Math.min(maxW, pctW))
     }
 
-    // Track whether the hidden dock is temporarily revealed by edge hover/swipe
+    // Track whether an auto/intelligent-hidden dock is temporarily revealed by edge hover/swipe
     property bool dockEdgeRevealed: false
 
     // Strict visibility rules:
-    //   always:      always shown
-    //   auto:        hidden until edge reveal or active popup
+    //   always:      always shown (guaranteed visible after boot)
+    //   auto:        hidden until edge hover/swipe or active shell popup
     //   intelligent: hidden when no real app windows are open; shown when >= 1 open app window
     //   never:       always hidden
     readonly property bool dockShouldShow: {
@@ -37,17 +39,20 @@ QtObject {
         return true
     }
 
-    // Reserve EWMH workspace strut only when dock is docked persistently or intelligent-active with open windows
-    readonly property int reservedBottom: {
+    // Reserve EWMH workspace strut only when dock is persistent or intelligent-active with open windows
+    readonly property int reservedEdge: {
         const mode = configService.panelVisibility
         if (mode === "never" || mode === "auto") return 0
         if (mode === "intelligent") {
-            return windowManager.openAppWindowCount > 0 ? (panelH + panelBottomGap) : 0
+            return windowManager.openAppWindowCount > 0 ? (panelH + panelEdgeGap) : 0
         }
-        return panelH + panelBottomGap
+        return panelH + panelEdgeGap
     }
+    readonly property int reservedTop: isTopPanel ? reservedEdge : 0
+    readonly property int reservedBottom: isTopPanel ? 0 : reservedEdge
 
-    readonly property int popupBottomOffset: dockShouldShow ? (panelH + panelBottomGap + 8) : 12
+    readonly property int popupTopOffset: (isTopPanel && dockShouldShow) ? (panelH + panelEdgeGap + 8) : 12
+    readonly property int popupBottomOffset: (!isTopPanel && dockShouldShow) ? (panelH + panelEdgeGap + 8) : 12
 
     // Keep global Theme synchronized dynamically with persistent ConfigService
     property Binding colorModeBinding: Binding { target: Theme; property: "colorMode"; value: configService.colorMode }
@@ -66,16 +71,18 @@ QtObject {
         y: shell.screenY
         width: shell.screenW
         height: shell.screenH
+        topReserved: shell.reservedTop
         bottomReserved: shell.reservedBottom
     }
 
-    // Lightweight 6px edge reveal strip active only when auto/intelligent hide conceals the dock
+    // Lightweight 8px edge reveal strip active only when auto/intelligent hide conceals the dock
+    // Supports both pointer hover and touch swipe reveal on bottom or top edge
     property Window dockEdgeTrigger: Window {
         id: edgeTriggerWin
         x: shell.screenX
-        y: shell.screenY + shell.screenH - 6
+        y: shell.isTopPanel ? shell.screenY : (shell.screenY + shell.screenH - 8)
         width: shell.screenW
-        height: 6
+        height: 8
         visible: (configService.panelVisibility === "auto" || configService.panelVisibility === "intelligent") && !shell.dockShouldShow
         color: "transparent"
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.ToolTip | Qt.WindowDoesNotAcceptFocus
@@ -84,6 +91,7 @@ QtObject {
         onVisibleChanged: {
             if (visible) {
                 windowManager.configureOverlayWindow(edgeTriggerWin, true, true, "dock")
+                windowManager.raiseWindow(edgeTriggerWin)
             }
         }
 
@@ -99,8 +107,12 @@ QtObject {
             xAxis.enabled: false
             yAxis.enabled: true
             onActiveChanged: {
-                if (!active && translation.y < -12) {
-                    shell.dockEdgeRevealed = true
+                if (!active) {
+                    if (shell.isTopPanel && translation.y > 10) {
+                        shell.dockEdgeRevealed = true
+                    } else if (!shell.isTopPanel && translation.y < -10) {
+                        shell.dockEdgeRevealed = true
+                    }
                 }
             }
         }
@@ -108,10 +120,13 @@ QtObject {
 
     property BottomPanel bottomPanel: BottomPanel {
         x: shell.screenX + Math.round((shell.screenW - shell.targetPanelW) / 2)
-        y: shell.screenY + shell.screenH - shell.panelH - shell.panelBottomGap
+        y: shell.isTopPanel
+            ? (shell.screenY + shell.panelEdgeGap)
+            : (shell.screenY + shell.screenH - shell.panelH - shell.panelEdgeGap)
         width: shell.targetPanelW
         height: shell.panelH
-        strutHeight: shell.reservedBottom
+        panelEdge: shell.panelPos
+        strutHeight: shell.reservedEdge
         dockShown: shell.dockShouldShow
         onPointerLeftDock: {
             if (shell.dockEdgeRevealed) {
@@ -124,46 +139,54 @@ QtObject {
 
     property StartDrawer startDrawer: StartDrawer {
         width: Math.max(360, shell.screenW - (shell.isLandscape ? 64 : 28))
-        height: Math.max(420, shell.screenH - shell.popupBottomOffset - (shell.isLandscape ? 32 : 24))
+        height: Math.max(420, shell.screenH - shell.popupTopOffset - shell.popupBottomOffset - (shell.isLandscape ? 28 : 20))
         x: shell.screenX + Math.round((shell.screenW - width) / 2)
-        y: shell.screenY + shell.screenH - shell.popupBottomOffset - height
+        y: shell.isTopPanel
+            ? (shell.screenY + shell.popupTopOffset)
+            : (shell.screenY + shell.screenH - shell.popupBottomOffset - height)
     }
 
     property CommandPalette commandPalette: CommandPalette {
         width: Math.min(600, shell.screenW - 32)
         x: shell.screenX + Math.round((shell.screenW - width) / 2)
-        y: shell.screenY + Math.round((shell.screenH - shell.reservedBottom - height) * 0.22)
+        y: shell.screenY + shell.reservedTop + Math.round((shell.screenH - shell.reservedTop - shell.reservedBottom - height) * 0.22)
     }
 
     property ControlCenter controlCenter: ControlCenter {
         width: Math.min(420, shell.screenW - 24)
-        maxAllowedHeight: shell.screenH - shell.popupBottomOffset - 24
+        maxAllowedHeight: shell.screenH - shell.popupTopOffset - shell.popupBottomOffset - 16
         x: shell.screenX + Math.min(shell.screenW - width - 12, (shell.bottomPanel.x - shell.screenX) + shell.bottomPanel.width - width)
-        y: shell.screenY + shell.screenH - shell.popupBottomOffset - height
+        y: shell.isTopPanel
+            ? (shell.screenY + shell.popupTopOffset)
+            : (shell.screenY + shell.screenH - shell.popupBottomOffset - height)
     }
 
     property NotificationSidebar notificationSidebar: NotificationSidebar {
         width: Math.min(420, shell.screenW)
         x: shell.screenX + shell.screenW - width
-        y: shell.screenY
-        height: shell.screenH - shell.reservedBottom
+        y: shell.screenY + shell.reservedTop
+        height: shell.screenH - shell.reservedTop - shell.reservedBottom
     }
 
     property SettingsWindow settingsWindow: SettingsWindow {
-        width: Math.min(shell.isLandscape ? 920 : 760, shell.screenW - 32)
-        height: Math.min(shell.isLandscape ? 690 : 820, shell.screenH - shell.reservedBottom - 36)
+        width: Math.min(shell.isLandscape ? 980 : 780, shell.screenW - 32)
+        height: Math.min(shell.isLandscape ? 720 : 860, shell.screenH - shell.reservedTop - shell.reservedBottom - 36)
         x: shell.screenX + Math.round((shell.screenW - width) / 2)
-        y: shell.screenY + Math.max(16, Math.round((shell.screenH - shell.reservedBottom - height) / 2))
+        y: shell.screenY + shell.reservedTop + Math.max(16, Math.round((shell.screenH - shell.reservedTop - shell.reservedBottom - height) / 2))
     }
 
     property ToastOverlay toastOverlay: ToastOverlay {
         width: Math.min(384, shell.screenW - 28)
         x: shell.screenX + shell.screenW - width - 16
-        y: shell.screenY + shell.screenH - shell.popupBottomOffset - height - 6
+        y: shell.isTopPanel
+            ? (shell.screenY + shell.popupTopOffset + 6)
+            : (shell.screenY + shell.screenH - shell.popupBottomOffset - height - 6)
     }
 
     property OsdPopup osdPopup: OsdPopup {
         x: shell.screenX + Math.round((shell.screenW - width) / 2)
-        y: shell.screenY + shell.screenH - shell.popupBottomOffset - height - 48
+        y: shell.isTopPanel
+            ? (shell.screenY + shell.popupTopOffset + 42)
+            : (shell.screenY + shell.screenH - shell.popupBottomOffset - height - 48)
     }
 }

@@ -5,18 +5,43 @@ import KraneNext
 
 Window {
     id: settingsWin
-    width: 920
-    height: 690
+    width: 980
+    height: 720
     property bool isOpen: shellState.settingsOpen
     property bool closing: false
-    property string activeSection: shellState.settingsSection || "appearance"
+    property bool isMaximized: false
+    property string activeSection: normalizeSection(shellState.settingsSection)
     property var detectedThemes: []
     property var detectedFonts: []
-    property bool previewPulse: false
+    property var savedGeom: ({ x: 0, y: 0, w: 980, h: 720 })
 
-    readonly property bool compactLayout: width < 680
+    readonly property bool compactLayout: width < 700
     readonly property var accentPalette: [
-        "#2196F3", "#00BCD4", "#4CAF50", "#FF9800", "#E91E63", "#8B5CF6"
+        "#D32F2F", "#18181B", "#2563EB", "#15803D", "#B45309", "#64748B"
+    ]
+    readonly property var sections: [
+        { id: "appearance", label: "Appearance", icon: "preferences-desktop-theme" },
+        { id: "wallpaper", label: "Wallpaper", icon: "preferences-desktop-wallpaper" },
+        { id: "panel", label: "Panel & Taskbar", icon: "preferences-desktop-display" },
+        { id: "windows", label: "Windows", icon: "preferences-system-windows" },
+        { id: "widgets", label: "Widgets", icon: "preferences-desktop" },
+        { id: "weather", label: "Weather", icon: "weather-few-clouds" },
+        { id: "icons", label: "Icons", icon: "preferences-desktop-icons" },
+        { id: "typography", label: "Typography", icon: "preferences-desktop-font" },
+        { id: "performance", label: "Performance", icon: "preferences-desktop-effects" },
+        { id: "about", label: "About Krane Next", icon: "help-about" }
+    ]
+    readonly property var weatherPreviewItems: [
+        { cond: "clear", label: "Clear" },
+        { cond: "few-clouds", label: "Few Clouds" },
+        { cond: "scattered-clouds", label: "Scattered" },
+        { cond: "broken-clouds", label: "Broken" },
+        { cond: "overcast", label: "Overcast" },
+        { cond: "drizzle", label: "Drizzle" },
+        { cond: "rain", label: "Rain" },
+        { cond: "thunderstorm", label: "Storm" },
+        { cond: "snow", label: "Snow" },
+        { cond: "fog", label: "Mist / Fog" }
     ]
 
     visible: false
@@ -24,16 +49,39 @@ Window {
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
     title: "Krane Settings"
 
+    function normalizeSection(sec) {
+        if (!sec) return "appearance"
+        if (sec === "animations" || sec === "display") return "performance"
+        return sec
+    }
+
     function refreshDiscoveryLists() {
         detectedThemes = ["Auto (Best Installed)"].concat(configService.availableIconThemes())
         detectedFonts = configService.availableFontFamilies()
+    }
+
+    function countInstancesOfType(widgetType) {
+        const list = configService.widgetEntries()
+        let n = 0
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].type === widgetType) n++
+        }
+        return n
+    }
+
+    function widgetMeta(widgetType) {
+        const cat = configService.widgetCatalog()
+        for (let i = 0; i < cat.length; ++i) {
+            if (cat[i].type === widgetType) return cat[i]
+        }
+        return { type: widgetType, name: widgetType, description: "", icon: "preferences-desktop" }
     }
 
     function openWindow() {
         closeTimer.stop()
         closing = false
         refreshDiscoveryLists()
-        activeSection = shellState.settingsSection || "appearance"
+        activeSection = normalizeSection(shellState.settingsSection)
         visible = true
         windowManager.configureOverlayWindow(settingsWin, true, false, "dialog")
         requestActivate()
@@ -54,12 +102,32 @@ Window {
         closeTimer.restart()
     }
 
+    function toggleMaximize() {
+        const scr = settingsWin.screen || (Qt.application.screens.length > 0 ? Qt.application.screens[0] : null)
+        if (!scr) return
+        if (!isMaximized) {
+            savedGeom = { x: settingsWin.x, y: settingsWin.y, w: settingsWin.width, h: settingsWin.height }
+            settingsWin.x = scr.virtualX
+            settingsWin.y = scr.virtualY
+            settingsWin.width = scr.width
+            settingsWin.height = scr.height
+            isMaximized = true
+        } else {
+            settingsWin.x = savedGeom.x
+            settingsWin.y = savedGeom.y
+            settingsWin.width = savedGeom.w
+            settingsWin.height = savedGeom.h
+            isMaximized = false
+        }
+    }
+
     onIsOpenChanged: {
         if (isOpen) openWindow()
         else closeWindow()
     }
 
     onActiveSectionChanged: {
+        pageScroll.contentY = 0
         if (Theme.motionActive && visible) {
             pageFade.restart()
         }
@@ -68,8 +136,9 @@ Window {
     Connections {
         target: shellState
         function onSettingsSectionChanged() {
-            if (shellState.settingsSection && settingsWin.activeSection !== shellState.settingsSection) {
-                settingsWin.activeSection = shellState.settingsSection
+            const norm = settingsWin.normalizeSection(shellState.settingsSection)
+            if (settingsWin.activeSection !== norm) {
+                settingsWin.activeSection = norm
             }
         }
     }
@@ -83,13 +152,12 @@ Window {
         }
     }
 
-    // GPU-friendly page switch fade + subtle slide (stopped when hidden)
     ParallelAnimation {
         id: pageFade
         NumberAnimation {
             target: pageScroll
             property: "opacity"
-            from: 0.35
+            from: 0.45
             to: 1.0
             duration: Theme.animFast
             easing.type: Theme.easeOut
@@ -97,7 +165,7 @@ Window {
         NumberAnimation {
             target: pageSlide
             property: "y"
-            from: 10
+            from: 8
             to: 0
             duration: Theme.animNormal
             easing.type: Theme.easeOut
@@ -107,116 +175,61 @@ Window {
     GlassCard {
         id: card
         anchors.fill: parent
-        radius: Theme.radiusXl
+        radius: (configService.windowRoundedCorners && !settingsWin.isMaximized) ? Theme.radiusXl : 0
         opacity: 0.0
         scale: Theme.popupStartScale
         transformOrigin: Item.Center
+        clip: true
 
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.animNormal; easing.type: Theme.easeOut }
-        }
-        Behavior on scale {
-            NumberAnimation {
-                duration: Theme.animNormal
-                easing.type: settingsWin.closing ? Theme.easeIn : Theme.easeSpring
-                easing.overshoot: Theme.springOvershoot * 0.55
-            }
-        }
+        Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Theme.easeOut } }
+        Behavior on scale { NumberAnimation { duration: Theme.animNormal; easing.type: Theme.easeOut } }
 
         Column {
             anchors.fill: parent
 
-            // Title bar
-            Item {
+            // Windows 11-inspired touch-friendly title bar
+            WindowTitleBar {
+                id: titleBar
                 width: parent.width
-                height: Theme.toolbarHeight
-
-                Row {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Theme.spaceLg
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 12
-
-                    AppIcon {
-                        iconName: "preferences-desktop-theme"
-                        size: Theme.iconLg
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 1
-
-                        Text {
-                            text: "Krane Settings"
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontLg
-                            font.weight: Font.DemiBold
-                        }
-
-                        Text {
-                            text: "Appearance, bottom panel, motion & tablet preferences"
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontXs
-                        }
-                    }
+                title: "Krane Settings"
+                subtitle: "Flat Material geometric shell preferences"
+                iconName: "preferences-desktop-theme"
+                active: true
+                maximized: settingsWin.isMaximized
+                onMinimizeClicked: shellState.closeAllPopups()
+                onMaximizeClicked: settingsWin.toggleMaximize()
+                onCloseClicked: shellState.closeAllPopups()
+                onDragRequested: (dx, dy) => {
+                    settingsWin.x += dx
+                    settingsWin.y += dy
                 }
 
-                Row {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-
-                    ActionButton {
-                        iconName: "preferences-system"
-                        text: settingsWin.compactLayout ? "" : "LXQt"
-                        horizontalPadding: 10
-                        onClicked: appIndex.launchCommand("lxqt-config")
-                    }
-
-                    ActionButton {
-                        glyph: "×"
-                        iconSize: 20
-                        horizontalPadding: 10
-                        onClicked: shellState.closeAllPopups()
-                    }
-                }
-
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 1
-                    color: Theme.borderSubtle
+                ActionButton {
+                    iconName: "preferences-system"
+                    text: settingsWin.compactLayout ? "" : "LXQt"
+                    horizontalPadding: 10
+                    implicitHeight: 34
+                    onClicked: appIndex.launchCommand("lxqt-config")
                 }
             }
 
-            // Compact top tab strip (portrait / narrow window)
+            // Compact horizontal tabs for portrait / narrow screens
             Flickable {
                 visible: settingsWin.compactLayout
                 width: parent.width
-                height: 58
-                contentWidth: compactNavRow.implicitWidth + 28
+                height: 54
+                contentWidth: compactNavRow.implicitWidth + 24
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
                 Row {
                     id: compactNavRow
                     anchors.verticalCenter: parent.verticalCenter
-                    x: 14
-                    spacing: 8
+                    x: 12
+                    spacing: 6
 
                     Repeater {
-                        model: [
-                            { id: "appearance", label: "Appearance", icon: "preferences-desktop-theme" },
-                            { id: "panel", label: "Bottom Panel", icon: "preferences-desktop-display" },
-                            { id: "animations", label: "Animations", icon: "preferences-desktop-effects" },
-                            { id: "weather", label: "Weather", icon: "weather-few-clouds" },
-                            { id: "display", label: "Tablet", icon: "input-tablet" }
-                        ]
+                        model: settingsWin.sections
                         delegate: ActionButton {
                             required property var modelData
                             text: modelData.label
@@ -229,15 +242,15 @@ Window {
                 }
             }
 
-            // Main body: optional left sidebar + scrollable content page
+            // Body: Left sidebar + Right scrollable settings view
             Row {
                 width: parent.width
-                height: parent.height - Theme.toolbarHeight - (settingsWin.compactLayout ? 58 : 0)
+                height: parent.height - titleBar.height - (settingsWin.compactLayout ? 54 : 0)
 
-                // Sidebar navigation (landscape / wide)
+                // Sidebar navigation (landscape)
                 Rectangle {
                     visible: !settingsWin.compactLayout
-                    width: 236
+                    width: 232
                     height: parent.height
                     color: Theme.bgSidebar
 
@@ -249,104 +262,87 @@ Window {
                         color: Theme.borderSubtle
                     }
 
-                    Column {
+                    Flickable {
                         anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 6
+                        anchors.margins: 10
+                        contentHeight: navCol.implicitHeight + 8
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
 
-                        Repeater {
-                            model: [
-                                { id: "appearance", label: "Appearance", sub: "Fonts & icon themes", icon: "preferences-desktop-theme" },
-                                { id: "panel", label: "Bottom Panel", sub: "Dock size & visibility", icon: "preferences-desktop-display" },
-                                { id: "animations", label: "Animations", sub: "Motion & 60 FPS tuning", icon: "preferences-desktop-effects" },
-                                { id: "weather", label: "Weather", sub: "City, unit & refresh", icon: "weather-few-clouds" },
-                                { id: "display", label: "Display & Tablet", sub: "Rotation, touch & clock", icon: "object-rotate-right" }
-                            ]
-                            delegate: Rectangle {
-                                id: navItem
-                                required property var modelData
-                                readonly property bool selected: settingsWin.activeSection === modelData.id
-                                width: parent.width
-                                height: Theme.touchMode ? 62 : 52
-                                radius: Theme.radiusMd
-                                color: selected
-                                    ? Theme.primarySoft
-                                    : (navMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
-                                border.width: selected ? 1 : 0
-                                border.color: Theme.primaryBorder
-                                scale: navMouse.pressed ? Theme.pressScale : 1.0
+                        Column {
+                            id: navCol
+                            width: parent.width
+                            spacing: 4
 
-                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                                Behavior on scale { NumberAnimation { duration: Theme.animInstant; easing.type: Theme.easeOut } }
+                            Repeater {
+                                model: settingsWin.sections
+                                delegate: Rectangle {
+                                    id: navItem
+                                    required property var modelData
+                                    readonly property bool selected: settingsWin.activeSection === modelData.id
+                                    width: parent.width
+                                    height: 46
+                                    radius: Theme.radiusMd
+                                    color: selected
+                                        ? Theme.tileContrastBg
+                                        : (navMouse.containsMouse ? Theme.bgSurfaceHover : "transparent")
 
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 10
-                                    spacing: 10
+                                    Behavior on color { ColorAnimation { duration: Theme.animInstant } }
 
-                                    AppIcon {
-                                        iconName: navItem.modelData.icon
-                                        size: Theme.iconMd
+                                    Rectangle {
+                                        visible: navItem.selected
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 6
                                         anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: 18
+                                        radius: 1.5
+                                        color: Theme.primary
                                     }
 
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 36
-                                        spacing: 1
+                                    Row {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16
+                                        anchors.rightMargin: 10
+                                        spacing: 10
+
+                                        AppIcon {
+                                            iconName: navItem.modelData.icon
+                                            size: Theme.iconSm
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
 
                                         Text {
-                                            width: parent.width
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 30
                                             text: navItem.modelData.label
-                                            color: navItem.selected ? Theme.textPrimary : Theme.textSecondary
+                                            color: navItem.selected ? Theme.tileContrastText : Theme.textPrimary
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontMd
+                                            font.pixelSize: Theme.fontSm
                                             font.weight: navItem.selected ? Font.DemiBold : Font.Medium
                                             elide: Text.ElideRight
                                         }
+                                    }
 
-                                        Text {
-                                            width: parent.width
-                                            text: navItem.modelData.sub
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontXs
-                                            elide: Text.ElideRight
-                                        }
+                                    MouseArea {
+                                        id: navMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: settingsWin.activeSection = navItem.modelData.id
                                     }
                                 }
-
-                                MouseArea {
-                                    id: navMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: settingsWin.activeSection = navItem.modelData.id
-                                }
                             }
-                        }
-
-                        Item { width: 1; height: 12 }
-
-                        Text {
-                            width: parent.width
-                            leftPadding: 8
-                            text: "Changes apply immediately and save to ~/.config/krane-next/config.json"
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.max(11, Theme.fontXs - 1)
-                            wrapMode: Text.Wrap
                         }
                     }
                 }
 
-                // Right scrollable page container
+                // Right scrollable content area
                 Flickable {
                     id: pageScroll
-                    width: parent.width - (settingsWin.compactLayout ? 0 : 236)
+                    width: parent.width - (settingsWin.compactLayout ? 0 : 232)
                     height: parent.height
-                    contentHeight: pageCol.implicitHeight + Theme.spaceLg * 2
+                    contentHeight: pageCol.implicitHeight + Theme.spaceXl * 2
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 
@@ -355,14 +351,14 @@ Window {
 
                     Column {
                         id: pageCol
-                        width: pageScroll.width - Theme.spaceLg * 2
-                        x: Theme.spaceLg
-                        y: Theme.spaceLg
+                        width: pageScroll.width - Theme.spaceXl * 2
+                        x: Theme.spaceXl
+                        y: Theme.spaceXl
                         spacing: Theme.spaceMd
 
-                        // ==========================
-                        // PAGE 1: APPEARANCE
-                        // ==========================
+                        // =====================================================
+                        // 1. APPEARANCE
+                        // =====================================================
                         Column {
                             visible: settingsWin.activeSection === "appearance"
                             width: parent.width
@@ -371,21 +367,10 @@ Window {
                             Row {
                                 width: parent.width
                                 Column {
-                                    width: parent.width - 130
+                                    width: parent.width - 134
                                     spacing: 2
-                                    Text {
-                                        text: "Appearance"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontXl
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        text: "Typography, scaling, icon themes, and accent color."
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSm
-                                    }
+                                    Text { text: "Appearance"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Color mode, restrained accent, and touch density."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
                                 }
                                 ActionButton {
                                     text: "Reset Defaults"
@@ -394,111 +379,36 @@ Window {
                                 }
                             }
 
-                            // Live typography & icon preview card
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: previewCol.implicitHeight + 24
+                                implicitHeight: cmCol.implicitHeight + 28
                                 radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
 
                                 Column {
-                                    id: previewCol
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 10
-
-                                    Text {
-                                        text: "LIVE PREVIEW"
-                                        color: Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Math.max(11, Theme.fontXs - 1)
-                                        font.weight: Font.Bold
-                                        font.letterSpacing: 1
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        text: "Krane Next — Touch Desktop (" + configService.fontFamily + ", " + Theme.fontMd + " px)"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontLg
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Row {
-                                        spacing: 14
-                                        Repeater {
-                                            model: [
-                                                "system-file-manager",
-                                                "utilities-terminal",
-                                                "firefox",
-                                                "preferences-system",
-                                                "network-wireless-signal-excellent",
-                                                "audio-volume-high"
-                                            ]
-                                            delegate: AppIcon {
-                                                required property string modelData
-                                                iconName: modelData
-                                                size: 28
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Color Theme (Dark / Light)
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: colorModeCol.implicitHeight + 24
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: colorModeCol
+                                    id: cmCol
                                     anchors.fill: parent
                                     anchors.margins: 14
                                     spacing: 10
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        Text {
-                                            text: "Color Theme"
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontMd
-                                            font.weight: Font.Medium
-                                        }
-                                        Text {
-                                            text: "Coordinated surface palette across widgets, dock, and panels"
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontXs
-                                        }
-                                    }
-
+                                    Text { text: "Color Mode"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
                                     SegmentedControl {
                                         width: parent.width
                                         currentValue: configService.colorMode
                                         options: [
-                                            { value: "dark", label: "Dark" },
-                                            { value: "light", label: "Light" }
+                                            { value: "light", label: "Light (White / Gray)" },
+                                            { value: "dark", label: "Dark (Charcoal)" }
                                         ]
                                         onSelected: (v) => configService.colorMode = v
                                     }
                                 }
                             }
 
-                            // Font family
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: Theme.touchMode ? 72 : 60
-                                radius: Theme.radiusMd
+                                implicitHeight: 68
+                                radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
@@ -507,130 +417,493 @@ Window {
                                     anchors.fill: parent
                                     anchors.leftMargin: 14
                                     anchors.rightMargin: 14
-                                    spacing: 12
-
-                                    Column {
-                                        width: parent.width - 244
+                                    Text {
+                                        text: "Accent Color"
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontMd
+                                        font.weight: Font.DemiBold
                                         anchors.verticalCenter: parent.verticalCenter
-                                        Text {
-                                            text: "System Font Family"
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontMd
-                                            font.weight: Font.Medium
-                                        }
-                                        Text {
-                                            text: "Applied live across shell UI and widgets"
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontXs
-                                        }
+                                        width: parent.width - 252
                                     }
-
-                                    SettingDropdown {
-                                        width: 232
+                                    Row {
+                                        spacing: 10
                                         anchors.verticalCenter: parent.verticalCenter
-                                        model: settingsWin.detectedFonts
-                                        currentIndex: Math.max(0, settingsWin.detectedFonts.indexOf(configService.fontFamily))
-                                        onActivated: (idx) => {
-                                            if (idx >= 0 && idx < settingsWin.detectedFonts.length) {
-                                                configService.fontFamily = settingsWin.detectedFonts[idx]
+                                        Repeater {
+                                            model: settingsWin.accentPalette
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                readonly property bool sel: configService.accentColor.toLowerCase() === modelData.toLowerCase()
+                                                width: 32; height: 32; radius: 16
+                                                color: modelData
+                                                border.width: sel ? 3 : 1
+                                                border.color: sel ? Theme.textPrimary : Theme.borderStrong
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    anchors.margins: -5
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: configService.accentColor = modelData
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            // Font size & Font scaling
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: fontSlidersCol.implicitHeight + 24
-                                radius: Theme.radiusMd
+                                implicitHeight: 68
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Row {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    Column {
+                                        width: parent.width - 64
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        Text { text: "Touch-Optimized Sizing"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                        Text { text: "44–48px minimum hit targets for 10.1\" tablet fingers"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
+                                    }
+                                    SettingSwitch {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        checked: configService.touchMode
+                                        onToggled: (v) => configService.touchMode = v
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 2. WALLPAPER
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "wallpaper"
+                            width: parent.width
+                            spacing: 14
+
+                            Column {
+                                spacing: 2
+                                Text { text: "Wallpaper"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                Text { text: "Desktop background image, scaling mode, and slideshow."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: wpCol.implicitHeight + 28
+                                radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
 
                                 Column {
-                                    id: fontSlidersCol
+                                    id: wpCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Text { text: "Current Background"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                    Text {
+                                        width: parent.width
+                                        text: configService.wallpaperPath.length > 0 ? configService.wallpaperPath : "Flat neutral Material surface (default)"
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        elide: Text.ElideMiddle
+                                    }
+
+                                    Row {
+                                        spacing: 8
+                                        ActionButton { text: "Next Wallpaper"; active: true; onClicked: configService.nextWallpaper() }
+                                        ActionButton { text: "Use Flat Neutral"; onClicked: configService.wallpaperPath = "" }
+                                    }
+
+                                    Text { text: "Scaling Fit Mode"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; topPadding: 6 }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.wallpaperFit
+                                        options: [
+                                            { value: "crop", label: "Crop / Fill" },
+                                            { value: "fit", label: "Fit Inside" },
+                                            { value: "stretch", label: "Stretch" }
+                                        ]
+                                        onSelected: (v) => configService.wallpaperFit = v
+                                    }
+
+                                    Text { text: "Wallpaper Slideshow"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; topPadding: 6 }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: String(configService.slideshowSeconds)
+                                        options: [
+                                            { value: "0", label: "Off" },
+                                            { value: "60", label: "1 min" },
+                                            { value: "300", label: "5 min" },
+                                            { value: "900", label: "15 min" }
+                                        ]
+                                        onSelected: (v) => configService.slideshowSeconds = parseInt(v, 10)
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 3. PANEL & TASKBAR
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "panel"
+                            width: parent.width
+                            spacing: 14
+
+                            Row {
+                                width: parent.width
+                                Column {
+                                    width: parent.width - 134
+                                    spacing: 2
+                                    Text { text: "Panel & Taskbar"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Visibility, edge position, size, opacity, and visible items."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                }
+                                ActionButton {
+                                    text: "Reset Defaults"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onClicked: configService.resetPanelDefaults()
+                                }
+                            }
+
+                            // Live miniature preview
+                            Rectangle {
+                                width: parent.width
+                                height: 84
+                                radius: Theme.radiusLg
+                                color: Theme.bgDesktopTop
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+                                clip: true
+
+                                Rectangle {
+                                    width: configService.panelFloating
+                                        ? Math.max(120, Math.min(parent.width - configService.panelHorizontalMargin, parent.width * (configService.panelWidthPercent / 100.0)))
+                                        : parent.width
+                                    height: Math.max(20, Math.round(configService.panelHeight * 0.56))
+                                    opacity: configService.panelOpacity
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: configService.panelPosition === "top" ? parent.top : undefined
+                                    anchors.bottom: configService.panelPosition === "top" ? undefined : parent.bottom
+                                    anchors.topMargin: configService.panelPosition === "top" && configService.panelFloating ? 8 : 0
+                                    anchors.bottomMargin: configService.panelPosition !== "top" && configService.panelFloating ? 8 : 0
+                                    radius: configService.panelFloating ? Math.round(configService.panelCornerRadius * 0.6) : 0
+                                    color: Theme.bgPanelOpaque
+                                    border.width: 1
+                                    border.color: Theme.borderStrong
+
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.horizontalCenter: configService.panelIconAlignment === "center" ? parent.horizontalCenter : undefined
+                                        anchors.left: configService.panelIconAlignment === "left" ? parent.left : undefined
+                                        anchors.leftMargin: 10
+                                        spacing: 6
+                                        Rectangle { visible: configService.panelShowLauncher; width: 14; height: 14; radius: 4; color: Theme.primary }
+                                        Rectangle { visible: configService.panelShowPinnedApps; width: 14; height: 14; radius: 3; color: Theme.bgTrack }
+                                        Rectangle { visible: configService.panelShowRunningApps; width: 42; height: 14; radius: 3; color: Theme.dockChipActive }
+                                        Rectangle { visible: configService.panelShowTray; width: 12; height: 10; radius: 2; color: Theme.textMuted }
+                                        Rectangle { visible: configService.panelShowClock; width: 28; height: 10; radius: 2; color: Theme.textPrimary }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: pVisCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: pVisCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Text { text: "Visibility Mode"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.panelVisibility
+                                        options: [
+                                            { value: "always", label: "Always Show" },
+                                            { value: "auto", label: "Auto-Hide" },
+                                            { value: "intelligent", label: "Intelligent" },
+                                            { value: "never", label: "Never" }
+                                        ]
+                                        onSelected: (v) => configService.panelVisibility = v
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        text: {
+                                            if (configService.panelVisibility === "auto") return "Slides away when idle; move pointer or swipe at screen edge to reveal."
+                                            if (configService.panelVisibility === "intelligent") return "Hides on empty desktop; appears when an app window opens (" + windowManager.openAppWindowCount + " open now)."
+                                            if (configService.panelVisibility === "never") return "Panel stays hidden until re-enabled."
+                                            return "Panel appears automatically on every login and reserves workspace edge space."
+                                        }
+                                    }
+
+                                    Text { text: "Position"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.panelPosition
+                                        options: [
+                                            { value: "bottom", label: "Bottom Edge" },
+                                            { value: "top", label: "Top Edge" }
+                                        ]
+                                        onSelected: (v) => configService.panelPosition = v
+                                    }
+
+                                    Text { text: "Icon Alignment"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.panelIconAlignment
+                                        options: [
+                                            { value: "left", label: "Left" },
+                                            { value: "center", label: "Center" }
+                                        ]
+                                        onSelected: (v) => configService.panelIconAlignment = v
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: pDimCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: pDimCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Row {
+                                        width: parent.width
+                                        Text { text: "Floating Panel Style"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter }
+                                        SettingSwitch { checked: configService.panelFloating; onToggled: (v) => configService.panelFloating = v }
+                                    }
+
+                                    Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Panel Height"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.panelHeight + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 36; to: 84; stepSize: 2; value: configService.panelHeight; onUserMoved: (v) => configService.panelHeight = Math.round(v) }
+                                    }
+
+                                    Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Icon Size"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.panelIconSize + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 18; to: 44; stepSize: 1; value: configService.panelIconSize; onUserMoved: (v) => configService.panelIconSize = Math.round(v) }
+                                    }
+
+                                    Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Panel Opacity"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: Math.round(configService.panelOpacity * 100) + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 0.5; to: 1.0; stepSize: 0.02; value: configService.panelOpacity; onUserMoved: (v) => configService.panelOpacity = v }
+                                    }
+
+                                    Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Horizontal Margins"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.panelHorizontalMargin + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 0; to: 48; stepSize: 2; value: configService.panelHorizontalMargin; onUserMoved: (v) => configService.panelHorizontalMargin = Math.round(v) }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: pTogCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: pTogCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Text { text: "Visible Panel Elements"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+
+                                    Row { width: parent.width; Text { text: "Show App Launcher"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowLauncher; onToggled: (v) => configService.panelShowLauncher = v } }
+                                    Row { width: parent.width; Text { text: "Show Pinned Apps"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowPinnedApps; onToggled: (v) => configService.panelShowPinnedApps = v } }
+                                    Row { width: parent.width; Text { text: "Show Running Apps"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowRunningApps; onToggled: (v) => configService.panelShowRunningApps = v } }
+                                    Row { width: parent.width; Text { text: "Show Window Labels"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.showWindowLabels; onToggled: (v) => configService.showWindowLabels = v } }
+                                    Row { width: parent.width; Text { text: "Show Active Indicator"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowActiveIndicator; onToggled: (v) => configService.panelShowActiveIndicator = v } }
+                                    Row { width: parent.width; Text { text: "Show System Tray"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowTray; onToggled: (v) => configService.panelShowTray = v } }
+                                    Row { width: parent.width; Text { text: "Show Clock"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.panelShowClock; onToggled: (v) => configService.panelShowClock = v } }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 4. WINDOWS (Windows 11-inspired touch controls)
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "windows"
+                            width: parent.width
+                            spacing: 14
+
+                            Row {
+                                width: parent.width
+                                Column {
+                                    width: parent.width - 134
+                                    spacing: 2
+                                    Text { text: "Windows"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Windows 11-inspired touch title bar and Openbox controls."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                }
+                                ActionButton {
+                                    text: "Reset Defaults"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onClicked: configService.resetWindowDefaults()
+                                }
+                            }
+
+                            // Live title bar preview
+                            Rectangle {
+                                width: parent.width
+                                height: configService.windowTitleBarHeight + 36
+                                radius: configService.windowRoundedCorners ? Theme.radiusLg : 0
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderStrong
+                                clip: true
+
+                                WindowTitleBar {
+                                    anchors.top: parent.top
+                                    width: parent.width
+                                    title: "Sample Application Window"
+                                    subtitle: "Hover or tap controls"
+                                    iconName: "system-file-manager"
+                                    active: true
+                                    maximized: false
+                                    cornerRadius: configService.windowRoundedCorners ? Theme.radiusLg : 0
+                                }
+
+                                Text {
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 8
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 16
+                                    text: "EWMH minimize, maximize/restore & close wired for X11/Openbox windows"
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontXs
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: wCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: wCol
                                     anchors.fill: parent
                                     anchors.margins: 14
                                     spacing: 12
 
                                     Column {
-                                        width: parent.width
-                                        spacing: 4
-                                        Row {
-                                            width: parent.width
-                                            Text {
-                                                text: "UI Font Size"
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontMd
-                                                font.weight: Font.Medium
-                                                width: parent.width - 60
-                                            }
-                                            Text {
-                                                text: configService.fontSize + " px"
-                                                color: Theme.primary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontSm
-                                                font.weight: Font.DemiBold
-                                                horizontalAlignment: Text.AlignRight
-                                                width: 60
-                                            }
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Title Bar Height"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.windowTitleBarHeight + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
                                         }
-                                        StyledSlider {
-                                            width: parent.width
-                                            showReadout: false
-                                            from: 10
-                                            to: 20
-                                            stepSize: 1
-                                            value: configService.fontSize
-                                            onUserMoved: (v) => configService.fontSize = Math.round(v)
-                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 36; to: 56; stepSize: 2; value: configService.windowTitleBarHeight; onUserMoved: (v) => configService.windowTitleBarHeight = Math.round(v) }
                                     }
 
                                     Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Control Button Width"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.windowControlSize + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 34; to: 48; stepSize: 2; value: configService.windowControlSize; onUserMoved: (v) => configService.windowControlSize = Math.round(v) }
+                                    }
+
+                                    Row { width: parent.width; Text { text: "Rounded Top Corners"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.windowRoundedCorners; onToggled: (v) => configService.windowRoundedCorners = v } }
+                                    Row { width: parent.width; Text { text: "Restrained Red Close Hover"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.windowCloseRedHover; onToggled: (v) => configService.windowCloseRedHover = v } }
+
+                                    Text {
                                         width: parent.width
-                                        spacing: 4
-                                        Row {
-                                            width: parent.width
-                                            Text {
-                                                text: "Font Scaling"
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontMd
-                                                font.weight: Font.Medium
-                                                width: parent.width - 60
-                                            }
-                                            Text {
-                                                text: Math.round(configService.fontScale * 100) + "%"
-                                                color: Theme.primary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontSm
-                                                font.weight: Font.DemiBold
-                                                horizontalAlignment: Text.AlignRight
-                                                width: 60
-                                            }
+                                        wrapMode: Text.Wrap
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
+                                        text: "Actual X11 apps use the bundled KraneNext Openbox 3 theme (/usr/share/themes/KraneNext/openbox-3/themerc). Select KraneNext in Openbox config and run openbox --reconfigure."
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 5. WIDGETS (Full Manager + Add Widget Gallery)
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "widgets"
+                            width: parent.width
+                            spacing: 14
+
+                            Row {
+                                width: parent.width
+                                Column {
+                                    width: parent.width - 230
+                                    spacing: 2
+                                    Text { text: "Widgets"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Add, remove, reorder, resize, and configure desktop tiles."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                }
+                                Row {
+                                    spacing: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    ActionButton {
+                                        text: configService.editWidgets ? "Done Editing" : "Drag Mode"
+                                        active: configService.editWidgets
+                                        onClicked: {
+                                            configService.showWidgets = true
+                                            configService.editWidgets = !configService.editWidgets
                                         }
-                                        StyledSlider {
-                                            width: parent.width
-                                            showReadout: false
-                                            from: 0.8
-                                            to: 1.5
-                                            stepSize: 0.05
-                                            value: configService.fontScale
-                                            onUserMoved: (v) => configService.fontScale = v
-                                        }
+                                    }
+                                    ActionButton {
+                                        text: "Reset Grid"
+                                        onClicked: configService.resetWidgetLayout()
                                     }
                                 }
                             }
 
-                            // Icon Theme
+                            // Master toggle
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: Theme.touchMode ? 72 : 62
-                                radius: Theme.radiusMd
+                                implicitHeight: 62
+                                radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
@@ -639,31 +912,377 @@ Window {
                                     anchors.fill: parent
                                     anchors.leftMargin: 14
                                     anchors.rightMargin: 14
-                                    spacing: 12
+                                    Text { text: "Show Desktop Widgets"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter }
+                                    SettingSwitch { checked: configService.showWidgets; onToggled: (v) => configService.showWidgets = v }
+                                }
+                            }
 
-                                    Column {
-                                        width: parent.width - 244
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        Text {
-                                            text: "Icon Theme"
+                            // Active Widgets list
+                            Text { text: "ACTIVE WIDGETS"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.Bold; font.letterSpacing: 1.1 }
+
+                            Column {
+                                width: parent.width
+                                spacing: 8
+
+                                Repeater {
+                                    model: configService.widgetEntries()
+                                    delegate: Rectangle {
+                                        id: wCard
+                                        required property var modelData
+                                        required property int index
+                                        readonly property var meta: settingsWin.widgetMeta(modelData.type)
+                                        readonly property string curSize: modelData.size || "medium"
+
+                                        width: parent.width
+                                        implicitHeight: wCardCol.implicitHeight + 24
+                                        radius: Theme.radiusLg
+                                        color: Theme.bgCard
+                                        border.width: 1
+                                        border.color: Theme.borderSubtle
+
+                                        Column {
+                                            id: wCardCol
+                                            anchors.fill: parent
+                                            anchors.margins: 12
+                                            spacing: 10
+
+                                            Row {
+                                                width: parent.width
+                                                spacing: 10
+
+                                                AppIcon { iconName: wCard.meta.icon || "preferences-desktop"; size: Theme.iconMd; anchors.verticalCenter: parent.verticalCenter }
+
+                                                Column {
+                                                    width: Math.max(100, parent.width - 234)
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    Text {
+                                                        text: wCard.meta.name + (wCard.modelData.id !== wCard.modelData.type ? (" (" + wCard.modelData.id + ")") : "")
+                                                        color: Theme.textPrimary
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Theme.fontMd
+                                                        font.weight: Font.DemiBold
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        text: "Grid: " + wCard.curSize.toUpperCase() + "  ·  Pos " + Math.round((wCard.modelData.x || 0) * 100) + "%, " + Math.round((wCard.modelData.y || 0) * 100) + "%"
+                                                        color: Theme.textMuted
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Theme.fontXs
+                                                    }
+                                                }
+
+                                                ActionButton { glyph: "↑"; implicitHeight: 34; horizontalPadding: 9; onClicked: configService.moveWidgetOrder(wCard.modelData.id, -1) }
+                                                ActionButton { glyph: "↓"; implicitHeight: 34; horizontalPadding: 9; onClicked: configService.moveWidgetOrder(wCard.modelData.id, 1) }
+                                                SettingSwitch {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    checked: wCard.modelData.enabled !== false
+                                                    onToggled: (v) => configService.setWidgetEnabled(wCard.modelData.id, v)
+                                                }
+                                                ActionButton {
+                                                    text: "Remove"
+                                                    danger: true
+                                                    implicitHeight: 34
+                                                    horizontalPadding: 10
+                                                    onClicked: configService.removeWidget(wCard.modelData.id)
+                                                }
+                                            }
+
+                                            // Size preset + quick configure row
+                                            Row {
+                                                width: parent.width
+                                                spacing: 8
+
+                                                SegmentedControl {
+                                                    width: 260
+                                                    implicitHeight: 34
+                                                    currentValue: wCard.curSize
+                                                    options: [
+                                                        { value: "small", label: "Small" },
+                                                        { value: "medium", label: "Medium" },
+                                                        { value: "large", label: "Large" }
+                                                    ]
+                                                    onSelected: (v) => configService.setWidgetSizePreset(wCard.modelData.id, v)
+                                                }
+
+                                                ActionButton {
+                                                    visible: wCard.modelData.type === "weather"
+                                                    text: "Configure"
+                                                    implicitHeight: 34
+                                                    onClicked: settingsWin.activeSection = "weather"
+                                                }
+                                                ActionButton {
+                                                    visible: wCard.modelData.type === "clock"
+                                                    text: (wCard.modelData.use24h === undefined ? "Global Clock" : (wCard.modelData.use24h ? "24h" : "12h"))
+                                                    implicitHeight: 34
+                                                    onClicked: {
+                                                        const nextVal = !(wCard.modelData.use24h !== undefined ? wCard.modelData.use24h : configService.use24HourClock)
+                                                        configService.setWidgetOption(wCard.modelData.id, "use24h", nextVal)
+                                                    }
+                                                }
+                                                ActionButton {
+                                                    text: "→"
+                                                    implicitHeight: 34
+                                                    horizontalPadding: 9
+                                                    onClicked: configService.setWidgetPosition(wCard.modelData.id, Math.min(0.84, (wCard.modelData.x || 0) + 0.04), wCard.modelData.y || 0.02)
+                                                }
+                                                ActionButton {
+                                                    text: "↓"
+                                                    implicitHeight: 34
+                                                    horizontalPadding: 9
+                                                    onClicked: configService.setWidgetPosition(wCard.modelData.id, wCard.modelData.x || 0.0125, Math.min(0.80, (wCard.modelData.y || 0) + 0.04))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Add Widget Gallery
+                            Text { text: "ADD WIDGET GALLERY"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.Bold; font.letterSpacing: 1.1; topPadding: 8 }
+
+                            Grid {
+                                width: parent.width
+                                columns: settingsWin.compactLayout ? 1 : 2
+                                columnSpacing: 10
+                                rowSpacing: 10
+
+                                Repeater {
+                                    model: configService.widgetCatalog()
+                                    delegate: Rectangle {
+                                        id: catCard
+                                        required property var modelData
+                                        readonly property int instCount: settingsWin.countInstancesOfType(modelData.type)
+                                        width: settingsWin.compactLayout ? parent.width : ((parent.width - 10) / 2)
+                                        height: 92
+                                        radius: Theme.radiusLg
+                                        color: Theme.bgCard
+                                        border.width: 1
+                                        border.color: Theme.borderSubtle
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.margins: 12
+                                            spacing: 12
+
+                                            Rectangle {
+                                                width: 48; height: 48; radius: Theme.radiusMd
+                                                color: Theme.bgSurface
+                                                border.width: 1
+                                                border.color: Theme.borderSubtle
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                AppIcon { anchors.centerIn: parent; iconName: catCard.modelData.icon; size: 26 }
+                                            }
+
+                                            Column {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Math.max(80, parent.width - 138)
+                                                spacing: 2
+
+                                                Text { text: catCard.modelData.name; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                                Text { text: catCard.modelData.description; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; wrapMode: Text.WordWrap; maximumLineCount: 2; width: parent.width }
+                                                Text { text: catCard.instCount > 0 ? (catCard.instCount + " added") : "Not added"; color: catCard.instCount > 0 ? Theme.primary : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; font.weight: Font.Bold }
+                                            }
+
+                                            ActionButton {
+                                                text: "Add"
+                                                active: true
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                implicitHeight: 38
+                                                horizontalPadding: 14
+                                                onClicked: configService.addWidget(catCard.modelData.type)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 6. WEATHER
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "weather"
+                            width: parent.width
+                            spacing: 14
+
+                            Row {
+                                width: parent.width
+                                Column {
+                                    width: parent.width - 120
+                                    spacing: 2
+                                    Text { text: "Weather"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Open-Meteo forecast, Celsius default, and animated SVG icons."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                }
+                                ActionButton {
+                                    text: "Refresh"
+                                    active: true
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onClicked: weatherService.refresh(true)
+                                }
+                            }
+
+                            // Location search
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: wSearchCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: wSearchCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 10
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: 8
+
+                                        TextField {
+                                            id: cityField
+                                            width: parent.width - 104
+                                            height: Theme.controlHeight
+                                            placeholderText: "Search city (e.g. Montreal, Berlin, Tokyo)..."
                                             color: Theme.textPrimary
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontMd
-                                            font.weight: Font.Medium
+                                            background: Rectangle { radius: Theme.radiusMd; color: Theme.bgSurface; border.width: 1; border.color: cityField.activeFocus ? Theme.primary : Theme.borderSubtle }
+                                            onAccepted: weatherService.searchCities(cityField.text)
                                         }
-                                        Text {
-                                            text: "Active: " + configService.resolveEffectiveIconTheme() + " (auto-detects Papirus variants)"
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontXs
-                                            elide: Text.ElideRight
-                                            width: parent.width
+
+                                        ActionButton {
+                                            text: "Search"
+                                            active: true
+                                            width: 96
+                                            onClicked: weatherService.searchCities(cityField.text)
                                         }
                                     }
 
+                                    Text {
+                                        visible: weatherService.hasLocation
+                                        text: "Active city: " + weatherService.city + (weatherService.country.length > 0 ? (", " + weatherService.country) : "") + "  (" + weatherService.conditionLabel + ", " + weatherService.displayTemperature + "°" + weatherService.unit + ")"
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSm
+                                        font.weight: Font.Medium
+                                    }
+
+                                    Column {
+                                        width: parent.width
+                                        spacing: 4
+                                        visible: weatherService.searchResults.length > 0
+                                        Repeater {
+                                            model: weatherService.searchResults
+                                            delegate: ActionButton {
+                                                required property var modelData
+                                                width: parent.width
+                                                text: modelData.name + (modelData.admin1 ? (", " + modelData.admin1) : "") + (modelData.country ? (" — " + modelData.country) : "")
+                                                onClicked: {
+                                                    configService.setWeatherLocation(modelData.name, modelData.country || "", modelData.latitude, modelData.longitude)
+                                                    cityField.text = ""
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Row {
+                                        spacing: 8
+                                        visible: weatherService.hasLocation
+                                        ActionButton { text: "Clear Location"; danger: true; onClicked: configService.clearWeatherLocation() }
+                                    }
+
+                                    Text { text: "Temperature Unit"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; topPadding: 6 }
+                                    SegmentedControl {
+                                        width: parent.width
+                                        currentValue: configService.weatherUnit
+                                        options: [
+                                            { value: "C", label: "Celsius (°C)" },
+                                            { value: "F", label: "Fahrenheit (°F)" }
+                                        ]
+                                        onSelected: (v) => configService.weatherUnit = v
+                                    }
+
+                                    Row { width: parent.width; Text { text: "Show High / Low"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.weatherShowHighLow; onToggled: (v) => configService.weatherShowHighLow = v } }
+                                }
+                            }
+
+                            // All 10 animated weather condition previews
+                            Text { text: "ANIMATED SVG ICON SET (10 CONDITIONS)"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.Bold; font.letterSpacing: 1.1 }
+
+                            Grid {
+                                width: parent.width
+                                columns: 5
+                                columnSpacing: 8
+                                rowSpacing: 8
+
+                                Repeater {
+                                    model: settingsWin.weatherPreviewItems
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: Math.max(92, (parent.width - 32) / 5)
+                                        height: 82
+                                        radius: Theme.radiusMd
+                                        color: weatherService.conditionCategory === modelData.cond ? Theme.primarySoft : Theme.bgCard
+                                        border.width: 1
+                                        border.color: weatherService.conditionCategory === modelData.cond ? Theme.primary : Theme.borderSubtle
+
+                                        Column {
+                                            anchors.centerIn: parent
+                                            spacing: 2
+                                            WeatherIcon {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                condition: modelData.cond
+                                                size: 46
+                                                active: settingsWin.visible && settingsWin.activeSection === "weather"
+                                            }
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: modelData.label
+                                                color: Theme.textSecondary
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 10
+                                                font.weight: Font.Medium
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // =====================================================
+                        // 7. ICONS
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "icons"
+                            width: parent.width
+                            spacing: 14
+
+                            Column {
+                                spacing: 2
+                                Text { text: "Icons"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                Text { text: "Coherent system icon theme applied across shell and apps."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                implicitHeight: iCol.implicitHeight + 28
+                                radius: Theme.radiusLg
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: Theme.borderSubtle
+
+                                Column {
+                                    id: iCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Text { text: "Active theme: " + configService.resolveEffectiveIconTheme(); color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+
                                     SettingDropdown {
-                                        width: 232
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width
                                         model: settingsWin.detectedThemes
                                         currentIndex: {
                                             if (!configService.iconTheme || configService.iconTheme.length === 0) return 0
@@ -674,386 +1293,99 @@ Window {
                                             configService.iconTheme = (idx === 0) ? "" : settingsWin.detectedThemes[idx]
                                         }
                                     }
-                                }
-                            }
-
-                            // Accent color swatches
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: Theme.touchMode ? 64 : 56
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    spacing: 12
-
-                                    Text {
-                                        text: "Accent Color"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontMd
-                                        font.weight: Font.Medium
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 232
-                                    }
 
                                     Row {
-                                        spacing: 10
-                                        anchors.verticalCenter: parent.verticalCenter
-
+                                        spacing: 18
                                         Repeater {
-                                            model: settingsWin.accentPalette
-                                            delegate: Rectangle {
-                                                required property string modelData
-                                                readonly property bool selected: configService.accentColor.toLowerCase() === modelData.toLowerCase()
-                                                width: Theme.touchMode ? 36 : 28
-                                                height: width
-                                                radius: width / 2
-                                                color: modelData
-                                                border.width: selected ? 2.5 : 1
-                                                border.color: selected ? Theme.textPrimary : Theme.borderStrong
-                                                scale: swatchMouse.pressed ? Theme.pressScale : 1.0
-
-                                                Behavior on scale { NumberAnimation { duration: Theme.animInstant } }
-
-                                                MouseArea {
-                                                    id: swatchMouse
-                                                    anchors.fill: parent
-                                                    anchors.margins: -4
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: configService.accentColor = modelData
-                                                }
-                                            }
+                                            model: ["system-file-manager", "utilities-terminal", "firefox", "preferences-system", "network-wireless-signal-excellent", "audio-volume-high", "battery-good"]
+                                            delegate: AppIcon { required property string modelData; iconName: modelData; size: 34 }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // ==========================
-                        // PAGE 2: BOTTOM PANEL
-                        // ==========================
+                        // =====================================================
+                        // 8. TYPOGRAPHY
+                        // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "panel"
+                            visible: settingsWin.activeSection === "typography"
                             width: parent.width
                             spacing: 14
 
-                            Row {
-                                width: parent.width
-                                Column {
-                                    width: parent.width - 130
-                                    spacing: 2
-                                    Text {
-                                        text: "Bottom Panel"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontXl
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        text: "Visibility, floating dock dimensions, alignment, and behavior."
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSm
-                                    }
-                                }
-                                ActionButton {
-                                    text: "Reset Defaults"
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    onClicked: configService.resetPanelDefaults()
-                                }
+                            Column {
+                                spacing: 2
+                                Text { text: "Typography"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                Text { text: "System font family, base size, and tablet reading scale."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
                             }
 
-                            // Live miniature panel preview
                             Rectangle {
                                 width: parent.width
-                                height: 78
+                                implicitHeight: tCol.implicitHeight + 28
                                 radius: Theme.radiusLg
-                                color: Theme.bgDesktopTop
+                                color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
-                                clip: true
 
-                                Rectangle {
-                                    width: configService.panelFloating
-                                        ? Math.max(120, Math.min(parent.width - configService.panelHorizontalMargin * 0.8, parent.width * (configService.panelWidthPercent / 100.0)))
-                                        : parent.width
-                                    height: Math.max(20, Math.round(configService.panelHeight * 0.56))
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: configService.panelFloating ? Math.round(configService.panelBottomMargin * 0.6) : 0
-                                    radius: configService.panelFloating ? Math.round(configService.panelCornerRadius * 0.6) : 0
-                                    color: Theme.bgPanel
-                                    border.width: configService.panelFloating ? 1 : 0
-                                    border.color: Theme.borderStrong
+                                Column {
+                                    id: tCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
 
-                                    Row {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.horizontalCenter: configService.panelIconAlignment === "center" ? parent.horizontalCenter : undefined
-                                        anchors.left: configService.panelIconAlignment === "left" ? parent.left : undefined
-                                        anchors.leftMargin: 10
-                                        spacing: 6
-
-                                        Rectangle { width: 14; height: 14; radius: 4; color: Theme.primary }
-                                        Rectangle { visible: configService.panelShowPinnedApps; width: 14; height: 14; radius: 3; color: Theme.bgTrack }
-                                        Rectangle { visible: configService.panelShowPinnedApps; width: 14; height: 14; radius: 3; color: Theme.bgTrack }
-                                        Rectangle {
-                                            visible: configService.panelShowRunningApps
-                                            width: 44; height: 14; radius: 3; color: Theme.dockChipActive
-                                            Rectangle {
-                                                visible: configService.panelShowActiveIndicator
-                                                anchors.bottom: parent.bottom
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                width: 16; height: 2; radius: 1; color: Theme.primary
+                                    Text { text: "Font Family"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
+                                    SettingDropdown {
+                                        width: parent.width
+                                        model: settingsWin.detectedFonts
+                                        currentIndex: Math.max(0, settingsWin.detectedFonts.indexOf(configService.fontFamily))
+                                        onActivated: (idx) => {
+                                            if (idx >= 0 && idx < settingsWin.detectedFonts.length) {
+                                                configService.fontFamily = settingsWin.detectedFonts[idx]
                                             }
                                         }
                                     }
 
-                                    Behavior on width { NumberAnimation { duration: Theme.animDock; easing.type: Theme.easeOut } }
-                                    Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
-                                    Behavior on radius { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
-                                    Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easeOut } }
-                                }
-                            }
-
-                            // Visibility Mode
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: visCol.implicitHeight + 24
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: visCol
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 10
-
-                                    Text {
-                                        text: "Panel Visibility"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontMd
-                                        font.weight: Font.Medium
-                                    }
-
-                                    SegmentedControl {
-                                        width: parent.width
-                                        currentValue: configService.panelVisibility
-                                        options: [
-                                            { value: "always", label: "Always Show" },
-                                            { value: "auto", label: "Auto Hide" },
-                                            { value: "intelligent", label: "Intelligent" },
-                                            { value: "never", label: "Never Show" }
-                                        ]
-                                        onSelected: (v) => configService.panelVisibility = v
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        color: Theme.textMuted
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontXs
-                                        wrapMode: Text.Wrap
-                                        text: {
-                                            if (configService.panelVisibility === "auto") return "Dock slides away automatically; move pointer or swipe up at the bottom edge to reveal."
-                                            if (configService.panelVisibility === "intelligent") return "Hides when no application windows are open; shows automatically when at least one app window is open (" + windowManager.openAppWindowCount + " open now)."
-                                            if (configService.panelVisibility === "never") return "Keeps the bottom panel completely hidden. Use shortcuts, Command Palette, or long-press desktop."
-                                            return "Dock stays visible at the bottom edge and reserves workspace height."
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Dimensions Card
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: dimCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: dimCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 12
-
-                                    Row {
-                                        width: parent.width
-                                        Column {
-                                            width: parent.width - 64
-                                            Text { text: "Floating Dock Style"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.Medium }
-                                            Text { text: "Detach from screen edges with rounded corners & margins"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
-                                        }
-                                        SettingSwitch {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            checked: configService.panelFloating
-                                            onToggled: (v) => configService.panelFloating = v
-                                        }
-                                    }
-
-                                    // Height
                                     Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Panel Height / Thickness"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
-                                            Text { text: configService.panelHeight + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Base Font Size"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.fontSize + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
                                         }
-                                        StyledSlider { width: parent.width; showReadout: false; from: 36; to: 84; stepSize: 2; value: configService.panelHeight; onUserMoved: (v) => configService.panelHeight = Math.round(v) }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 10; to: 20; stepSize: 1; value: configService.fontSize; onUserMoved: (v) => configService.fontSize = Math.round(v) }
                                     }
 
-                                    // Width
                                     Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Panel Width"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
-                                            Text { text: configService.panelWidthPercent + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Font Scaling"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: Math.round(configService.fontScale * 100) + "%"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
                                         }
-                                        StyledSlider { width: parent.width; showReadout: false; from: 40; to: 100; stepSize: 2; value: configService.panelWidthPercent; onUserMoved: (v) => configService.panelWidthPercent = Math.round(v) }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 0.8; to: 1.5; stepSize: 0.05; value: configService.fontScale; onUserMoved: (v) => configService.fontScale = v }
                                     }
 
-                                    // Horizontal Margin
-                                    Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        opacity: configService.panelFloating || configService.panelWidthPercent < 100 ? 1.0 : 0.45
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Horizontal Margin"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
-                                            Text { text: configService.panelHorizontalMargin + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; width: 60 }
-                                        }
-                                        StyledSlider { width: parent.width; showReadout: false; from: 0; to: 48; stepSize: 2; value: configService.panelHorizontalMargin; onUserMoved: (v) => configService.panelHorizontalMargin = Math.round(v) }
-                                    }
-
-                                    // Bottom Margin
-                                    Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        opacity: configService.panelFloating ? 1.0 : 0.45
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Bottom Screen Margin"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
-                                            Text { text: configService.panelBottomMargin + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; width: 60 }
-                                        }
-                                        StyledSlider { width: parent.width; showReadout: false; from: 0; to: 48; stepSize: 2; value: configService.panelBottomMargin; onUserMoved: (v) => configService.panelBottomMargin = Math.round(v) }
-                                    }
-
-                                    // Corner Radius
-                                    Column {
-                                        width: parent.width
-                                        spacing: 2
-                                        opacity: configService.panelFloating ? 1.0 : 0.45
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Corner Radius"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
-                                            Text { text: configService.panelCornerRadius + " px"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; width: 60 }
-                                        }
-                                        StyledSlider { width: parent.width; showReadout: false; from: 0; to: 32; stepSize: 1; value: configService.panelCornerRadius; onUserMoved: (v) => configService.panelCornerRadius = Math.round(v) }
-                                    }
-                                }
-                            }
-
-                            // Behavior Card
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: behCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: behCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 12
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Application Icon Alignment"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 190 }
-                                        SegmentedControl {
-                                            width: 184
-                                            currentValue: configService.panelIconAlignment
-                                            options: [
-                                                { value: "left", label: "Left" },
-                                                { value: "center", label: "Center" }
-                                            ]
-                                            onSelected: (v) => configService.panelIconAlignment = v
-                                        }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Show Running Applications"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.panelShowRunningApps; onToggled: (v) => configService.panelShowRunningApps = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Show Pinned Applications"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.panelShowPinnedApps; onToggled: (v) => configService.panelShowPinnedApps = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Show Active Window Indicator"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.panelShowActiveIndicator; onToggled: (v) => configService.panelShowActiveIndicator = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Show Window Title Labels"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.showWindowLabels; onToggled: (v) => configService.showWindowLabels = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Enable Panel Animations"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.animationsEnabled; onToggled: (v) => configService.animationsEnabled = v }
-                                    }
+                                    Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
+                                    Text { text: "Display Heading · 1920×1200"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Body copy optimized for comfortable 10.1-inch tablet reading distance."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd }
+                                    Text { text: "CAPTION · STATUS · TIMESTAMP"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs; font.weight: Font.Bold; font.letterSpacing: 0.8 }
                                 }
                             }
                         }
 
-                        // ==========================
-                        // PAGE 3: ANIMATIONS & MOTION
-                        // ==========================
+                        // =====================================================
+                        // 9. PERFORMANCE
+                        // =====================================================
                         Column {
-                            visible: settingsWin.activeSection === "animations"
+                            visible: settingsWin.activeSection === "performance"
                             width: parent.width
                             spacing: 14
 
                             Row {
                                 width: parent.width
                                 Column {
-                                    width: parent.width - 130
+                                    width: parent.width - 134
                                     spacing: 2
-                                    Text {
-                                        text: "Animations & Motion"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontXl
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        text: "Fluid tablet motion tuned for stable 60 FPS on MT8183."
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSm
-                                    }
+                                    Text { text: "Performance"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                    Text { text: "Motion tuning for MediaTek MT8183 Mali-G72 & 4 GB RAM."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
                                 }
                                 ActionButton {
                                     text: "Reset Defaults"
@@ -1062,611 +1394,98 @@ Window {
                                 }
                             }
 
-                            // Core Motion Card
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: motionCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: motionCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 14
-
-                                    Row {
-                                        width: parent.width
-                                        Column {
-                                            width: parent.width - 64
-                                            Text { text: "Animations"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.Medium }
-                                            Text { text: "GPU-friendly opacity & transform transitions"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
-                                        }
-                                        SettingSwitch {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            checked: configService.animationsEnabled
-                                            onToggled: (v) => configService.animationsEnabled = v
-                                        }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Column {
-                                            width: parent.width - 64
-                                            Text { text: "Reduce Motion"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.Medium }
-                                            Text { text: "Disables scaling, springs & dock slides globally"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
-                                        }
-                                        SettingSwitch {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            checked: configService.reduceMotion
-                                            onToggled: (v) => configService.reduceMotion = v
-                                        }
-                                    }
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 8
-                                        opacity: Theme.motionActive ? 1.0 : 0.45
-                                        Text { text: "Animation Intensity"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.Medium }
-                                        SegmentedControl {
-                                            width: parent.width
-                                            currentValue: configService.animationIntensity
-                                            options: [
-                                                { value: "subtle", label: "Subtle" },
-                                                { value: "balanced", label: "Balanced (Default)" },
-                                                { value: "expressive", label: "Expressive" }
-                                            ]
-                                            onSelected: (v) => configService.animationIntensity = v
-                                        }
-                                    }
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 4
-                                        opacity: Theme.motionActive ? 1.0 : 0.45
-                                        Row {
-                                            width: parent.width
-                                            Text { text: "Animation Speed"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.Medium; width: parent.width - 96 }
-                                            Text {
-                                                text: configService.animationSpeed.toFixed(2) + "× (" + Theme.animNormal + " ms)"
-                                                color: Theme.primary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontXs
-                                                font.weight: Font.DemiBold
-                                                horizontalAlignment: Text.AlignRight
-                                                width: 96
-                                            }
-                                        }
-                                        StyledSlider {
-                                            width: parent.width
-                                            showReadout: false
-                                            from: 0.5
-                                            to: 2.0
-                                            stepSize: 0.1
-                                            value: configService.animationSpeed
-                                            onUserMoved: (v) => configService.animationSpeed = v
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Interactive Motion Preview
-                            Rectangle {
-                                width: parent.width
-                                height: 100
+                                implicitHeight: pfCol.implicitHeight + 28
                                 radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
 
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 16
-                                    anchors.rightMargin: 16
-                                    spacing: 16
-
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 130
-                                        spacing: 3
-                                        Text {
-                                            text: "Interactive Motion Preview"
-                                            color: Theme.textPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontMd
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Text {
-                                            width: parent.width
-                                            text: Theme.motionActive
-                                                ? "Tap Test to preview the active " + configService.animationIntensity + " easing curve & speed (" + Theme.animNormal + " ms)."
-                                                : "Motion is currently disabled (0 ms instant transitions)."
-                                            color: Theme.textMuted
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontXs
-                                            wrapMode: Text.Wrap
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        width: 96
-                                        height: 44
-                                        radius: Theme.radiusMd
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: settingsWin.previewPulse ? Theme.accent : Theme.primary
-                                        scale: settingsWin.previewPulse ? Theme.iconLaunchScale : (previewMouse.pressed ? Theme.pressScale : 1.0)
-
-                                        Behavior on scale {
-                                            NumberAnimation {
-                                                duration: Theme.animNormal
-                                                easing.type: Theme.easeSpring
-                                                easing.overshoot: Theme.springOvershoot
-                                            }
-                                        }
-                                        Behavior on color {
-                                            ColorAnimation { duration: Theme.animFast }
-                                        }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "Test"
-                                            color: Theme.textOnPrimary
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSm
-                                            font.weight: Font.DemiBold
-                                        }
-
-                                        MouseArea {
-                                            id: previewMouse
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                settingsWin.previewPulse = !settingsWin.previewPulse
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ==========================
-                        // PAGE 4: DISPLAY & TABLET
-                        // ==========================
-                        Column {
-                            visible: settingsWin.activeSection === "display"
-                            width: parent.width
-                            spacing: 14
-
-                            Column {
-                                width: parent.width
-                                spacing: 2
-                                Text {
-                                    text: "Display & Tablet"
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontXl
-                                    font.weight: Font.DemiBold
-                                }
-                                Text {
-                                    text: "Touch ergonomics, rotation, on-screen keyboard, and desktop widgets."
-                                    color: Theme.textSecondary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSm
-                                }
-                            }
-
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: tabletCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
                                 Column {
-                                    id: tabletCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 14
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Touch Mode (Larger Hit Targets)"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.touchMode; onToggled: (v) => configService.touchMode = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "24-Hour Clock"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.use24HourClock; onToggled: (v) => configService.use24HourClock = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Desktop Widgets"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.showWidgets; onToggled: (v) => configService.showWidgets = v }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Calendar Widget"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch { checked: configService.isWidgetEnabled("calendar"); onToggled: (v) => configService.setWidgetEnabled("calendar", v) }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Widget Grid Alignment"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 140 }
-                                        ActionButton {
-                                            text: "Reset Grid"
-                                            implicitHeight: 34
-                                            horizontalPadding: 14
-                                            onClicked: configService.resetWidgetLayout()
-                                        }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Auto-Rotate (iio-sensor-proxy)"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch {
-                                            enabledControl: displayService.sensorAvailable
-                                            checked: displayService.autoRotate
-                                            onToggled: (v) => {
-                                                displayService.setAutoRotate(v)
-                                                configService.autoRotate = v
-                                            }
-                                        }
-                                    }
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 8
-                                        Text { text: "Screen Rotation"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Medium }
-                                        SegmentedControl {
-                                            width: parent.width
-                                            currentValue: displayService.rotation
-                                            options: [
-                                                { value: "normal", label: "0°" },
-                                                { value: "right", label: "90°" },
-                                                { value: "inverted", label: "180°" },
-                                                { value: "left", label: "270°" }
-                                            ]
-                                            onSelected: (v) => displayService.setRotation(v)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ==========================
-                        // PAGE 5: WEATHER
-                        // ==========================
-                        Column {
-                            visible: settingsWin.activeSection === "weather"
-                            width: parent.width
-                            spacing: 14
-
-                            Column {
-                                width: parent.width
-                                spacing: 2
-                                Text {
-                                    text: "Weather"
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontXl
-                                    font.weight: Font.DemiBold
-                                }
-                                Text {
-                                    text: "Open-Meteo forecasts with offline caching and animated icons."
-                                    color: Theme.textSecondary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSm
-                                }
-                            }
-
-                            // Active weather preview & manual refresh card
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: weatherStatusCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
-
-                                Column {
-                                    id: weatherStatusCol
+                                    id: pfCol
                                     anchors.fill: parent
                                     anchors.margins: 14
                                     spacing: 12
 
-                                    Row {
+                                    Row { width: parent.width; Text { text: "Enable Animations"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.animationsEnabled; onToggled: (v) => configService.animationsEnabled = v } }
+                                    Row { width: parent.width; Text { text: "Reduce Motion"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.reduceMotion; onToggled: (v) => configService.reduceMotion = v } }
+
+                                    Text { text: "Animation Intensity"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                                    SegmentedControl {
                                         width: parent.width
-                                        spacing: 12
-
-                                        WeatherIcon {
-                                            condition: weatherService.hasData ? weatherService.conditionCategory : "partly-cloudy"
-                                            size: 54
-                                            active: settingsWin.visible && settingsWin.activeSection === "weather"
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-
-                                        Column {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.max(80, parent.width - 66 - weatherBtnRow.implicitWidth - 12)
-                                            spacing: 2
-
-                                            Text {
-                                                width: parent.width
-                                                text: weatherService.hasLocation
-                                                    ? (weatherService.city + (weatherService.country.length > 0 ? ", " + weatherService.country : ""))
-                                                    : "No city selected"
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontMd
-                                                font.weight: Font.DemiBold
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Text {
-                                                width: parent.width
-                                                text: {
-                                                    if (!weatherService.hasLocation) return "Search below to pick your location."
-                                                    if (weatherService.loading && !weatherService.hasData) return "Fetching forecast…"
-                                                    if (weatherService.hasData) {
-                                                        const unitChar = weatherService.unit === "F" ? "°F" : "°C"
-                                                        return weatherService.displayTemperature + unitChar + " • " + weatherService.conditionLabel
-                                                            + (weatherService.lastUpdatedText.length > 0 ? " (updated " + weatherService.lastUpdatedText + ")" : "")
-                                                    }
-                                                    return weatherService.lastError.length > 0 ? weatherService.lastError : "Waiting for weather data."
-                                                }
-                                                color: Theme.textSecondary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontXs
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Text {
-                                                visible: weatherService.hasLocation && weatherService.lastError.length > 0 && weatherService.hasData
-                                                width: parent.width
-                                                text: weatherService.lastError + " — showing cached forecast"
-                                                color: Theme.warning
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontXs
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-
-                                        Row {
-                                            id: weatherBtnRow
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            spacing: 6
-
-                                            ActionButton {
-                                                visible: weatherService.hasLocation
-                                                text: weatherService.loading ? "…" : "Refresh"
-                                                iconName: "view-refresh"
-                                                iconSize: Theme.iconSm
-                                                implicitHeight: Theme.controlHeight
-                                                onClicked: weatherService.refresh(true)
-                                            }
-
-                                            ActionButton {
-                                                visible: weatherService.hasLocation
-                                                text: "Clear"
-                                                implicitHeight: Theme.controlHeight
-                                                onClicked: configService.clearWeatherLocation()
-                                            }
-                                        }
+                                        currentValue: configService.animationIntensity
+                                        options: [
+                                            { value: "subtle", label: "Subtle" },
+                                            { value: "balanced", label: "Balanced" },
+                                            { value: "expressive", label: "Expressive" }
+                                        ]
+                                        onSelected: (v) => configService.animationIntensity = v
                                     }
-                                }
-                            }
 
-                            // City search card
-                            Rectangle {
-                                width: parent.width
-                                implicitHeight: citySearchCol.implicitHeight + 28
-                                radius: Theme.radiusMd
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: Theme.borderSubtle
+                                    Column {
+                                        width: parent.width; spacing: 2
+                                        Row { width: parent.width
+                                            Text { text: "Animation Speed"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 60 }
+                                            Text { text: configService.animationSpeed.toFixed(2) + "×"; color: Theme.primary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; horizontalAlignment: Text.AlignRight; width: 60 }
+                                        }
+                                        StyledSlider { width: parent.width; showReadout: false; from: 0.5; to: 2.0; stepSize: 0.1; value: configService.animationSpeed; onUserMoved: (v) => configService.animationSpeed = v }
+                                    }
 
-                                Column {
-                                    id: citySearchCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-
+                                    Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
+                                    Row { width: parent.width; Text { text: "Auto-Rotate Screen"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.autoRotate; onToggled: (v) => configService.autoRotate = v } }
+                                    Row { width: parent.width; Text { text: "24-Hour Clock"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; width: parent.width - 64; anchors.verticalCenter: parent.verticalCenter } SettingSwitch { checked: configService.use24HourClock; onToggled: (v) => configService.use24HourClock = v } }
                                     Text {
-                                        text: "Location Search"
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSm
-                                        font.weight: Font.Medium
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        spacing: 8
-
-                                        Rectangle {
-                                            width: parent.width - searchBtn.width - 8
-                                            height: Theme.controlHeight
-                                            radius: Theme.radiusMd
-                                            color: Theme.bgCardStrong
-                                            border.width: 1
-                                            border.color: cityInput.activeFocus ? Theme.primary : Theme.borderSubtle
-
-                                            TextInput {
-                                                id: cityInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 12
-                                                anchors.rightMargin: 12
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                color: Theme.textPrimary
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: Theme.fontSm
-                                                selectByMouse: true
-                                                onAccepted: weatherService.searchCities(text)
-
-                                                Text {
-                                                    visible: parent.text.length === 0
-                                                    text: "Search city (e.g. London, Tokyo, Montreal)…"
-                                                    color: Theme.textMuted
-                                                    font: parent.font
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                }
-                                            }
-                                        }
-
-                                        ActionButton {
-                                            id: searchBtn
-                                            text: weatherService.searching ? "…" : "Search"
-                                            active: true
-                                            implicitWidth: 94
-                                            implicitHeight: Theme.controlHeight
-                                            onClicked: weatherService.searchCities(cityInput.text)
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: weatherService.searchError.length > 0
-                                        text: weatherService.searchError
-                                        color: Theme.warning
+                                        text: "Compositor: " + (windowManager.compositorActive ? "Active" : "Inactive (flat opaque fallback)") + "  ·  Zero blur shaders  ·  Basic render loop"
+                                        color: Theme.textMuted
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontXs
                                     }
-
-                                    // Search results
-                                    Column {
-                                        visible: weatherService.searchResults.length > 0
-                                        width: parent.width
-                                        spacing: 4
-
-                                        Repeater {
-                                            model: weatherService.searchResults
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                width: parent.width
-                                                height: Theme.rowHeight
-                                                radius: Theme.radiusMd
-                                                color: resMouse.containsMouse ? Theme.primarySoft : Theme.bgCard
-                                                border.width: 1
-                                                border.color: resMouse.containsMouse ? Theme.primaryBorder : Theme.borderSubtle
-
-                                                Row {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 12
-                                                    anchors.rightMargin: 12
-                                                    spacing: 8
-
-                                                    Text {
-                                                        text: modelData.displayName || modelData.name
-                                                        color: Theme.textPrimary
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Theme.fontSm
-                                                        font.weight: Font.Medium
-                                                        elide: Text.ElideRight
-                                                        width: parent.width - 110
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                    }
-
-                                                    Text {
-                                                        text: Number(modelData.latitude).toFixed(2) + ", " + Number(modelData.longitude).toFixed(2)
-                                                        color: Theme.textMuted
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Theme.fontXs
-                                                        horizontalAlignment: Text.AlignRight
-                                                        width: 102
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: resMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        configService.setWeatherLocation(
-                                                            modelData.name,
-                                                            modelData.country || "",
-                                                            Number(modelData.latitude),
-                                                            Number(modelData.longitude)
-                                                        )
-                                                        weatherService.clearSearchResults()
-                                                        cityInput.text = ""
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
                             }
+                        }
 
-                            // Widget preferences card
+                        // =====================================================
+                        // 10. ABOUT KRANE NEXT
+                        // =====================================================
+                        Column {
+                            visible: settingsWin.activeSection === "about"
+                            width: parent.width
+                            spacing: 14
+
+                            Column {
+                                spacing: 2
+                                Text { text: "About Krane Next"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXl; font.weight: Font.Bold }
+                                Text { text: "Lightweight Qt 6 / QML tablet shell for Arch Linux ARM."; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                            }
+
                             Rectangle {
                                 width: parent.width
-                                implicitHeight: weatherPrefsCol.implicitHeight + 28
-                                radius: Theme.radiusMd
+                                implicitHeight: abCol.implicitHeight + 28
+                                radius: Theme.radiusLg
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: Theme.borderSubtle
 
                                 Column {
-                                    id: weatherPrefsCol
+                                    id: abCol
                                     anchors.fill: parent
                                     anchors.margins: 14
-                                    spacing: 14
+                                    spacing: 8
 
-                                    Row {
+                                    Text { text: "Krane Next v0.2.0"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                                    Text { text: "Target Hardware: Lenovo Chromebook Duet (Krane · MT8183 · Mali-G72 · 4 GB RAM)"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                    Text { text: "Display: 10.1-inch Full HD (1920×1200 landscape / 1200×1920 portrait)"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                    Text { text: "Session Stack: X11 / Openbox / LXQt 2 / Qt 6.5+ QML (no Wayland-only deps)"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm }
+                                    Text { text: "Config Path: ~/.config/krane-next/config.json"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
+                                    Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
+                                    Text {
                                         width: parent.width
-                                        Text { text: "Enable Weather Widget"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch {
-                                            checked: configService.isWidgetEnabled("weather")
-                                            onToggled: (v) => configService.setWidgetEnabled("weather", v)
-                                        }
-                                    }
-
-                                    Row {
-                                        width: parent.width
-                                        Text { text: "Show Daily High / Low"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60 }
-                                        SettingSwitch {
-                                            checked: configService.weatherShowHighLow
-                                            onToggled: (v) => configService.weatherShowHighLow = v
-                                        }
-                                    }
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 8
-                                        Text { text: "Temperature Unit"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Medium }
-                                        SegmentedControl {
-                                            width: parent.width
-                                            currentValue: configService.weatherUnit
-                                            options: [
-                                                { value: "C", label: "Celsius (°C)" },
-                                                { value: "F", label: "Fahrenheit (°F)" }
-                                            ]
-                                            onSelected: (v) => configService.weatherUnit = v
-                                        }
-                                    }
-
-                                    Column {
-                                        width: parent.width
-                                        spacing: 8
-                                        Text { text: "Auto-Refresh Interval"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.Medium }
-                                        SegmentedControl {
-                                            width: parent.width
-                                            currentValue: String(configService.weatherRefreshMinutes)
-                                            options: [
-                                                { value: "15", label: "15 min" },
-                                                { value: "30", label: "30 min" },
-                                                { value: "60", label: "1 hour" },
-                                                { value: "120", label: "2 hours" }
-                                            ]
-                                            onSelected: (v) => configService.weatherRefreshMinutes = Number(v)
-                                        }
+                                        wrapMode: Text.Wrap
+                                        text: "Plasma 6 safety: krane-next-autostart.sh refuses to disturb KDE Plasma sessions unless explicitly launched with --force or from the dedicated Krane Next XSession."
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontXs
                                     }
                                 }
                             }
