@@ -120,6 +120,7 @@ Window {
             WindowTitleBar {
                 id: titleBar
                 width: parent.width
+                targetWindow: filesWin
                 title: "Files"
                 subtitle: fileManager.currentPath
                 iconName: "system-file-manager"
@@ -128,9 +129,9 @@ Window {
                 onMinimizeClicked: shellState.closeAllPopups()
                 onMaximizeClicked: filesWin.toggleMaximize()
                 onCloseClicked: shellState.closeAllPopups()
-                onDragRequested: (dx, dy) => {
-                    filesWin.x += dx
-                    filesWin.y += dy
+                onDragMoved: (targetX, targetY) => {
+                    filesWin.x = targetX
+                    filesWin.y = targetY
                 }
 
                 ActionButton {

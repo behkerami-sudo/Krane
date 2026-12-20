@@ -25,6 +25,9 @@ Item {
     signal maximizeClicked()
     signal closeClicked()
     signal dragRequested(real dx, real dy)
+    signal dragMoved(int targetX, int targetY)
+
+    property var targetWindow: null
 
     width: parent ? parent.width : 640
     height: Math.max(40, barHeight)
@@ -55,21 +58,92 @@ Item {
         }
     }
 
-    // Drag & double-tap maximize area behind buttons
+    // Drag & double-tap maximize area behind buttons.
+    // Primary path: delegate move to Openbox natively via QWindow::startSystemMove() (_NET_WM_MOVERESIZE)
+    // so dragging executes with zero QML JS overhead or X11 round-trip jitter.
+    // Fallback path: screen-global delta coalesced to 16ms (~60Hz) integer pixel updates.
+    Timer {
+        id: dragFlushTimer
+        interval: 16
+        repeat: false
+        property int pendingX: 0
+        property int pendingY: 0
+        onTriggered: {
+            if (dragArea.fallbackActive) {
+                root.dragMoved(pendingX, pendingY)
+            }
+        }
+    }
+
     MouseArea {
         id: dragArea
         anchors.fill: parent
         anchors.rightMargin: controlsRow.width + extraRow.width + 12
-        property real startX: 0
-        property real startY: 0
+        property real startGlobalX: 0
+        property real startGlobalY: 0
+        property real winStartX: 0
+        property real winStartY: 0
+        property bool dragStarted: false
+        property bool fallbackActive: false
+
+        function finishDrag() {
+            if (dragFlushTimer.running) {
+                dragFlushTimer.stop()
+                if (fallbackActive) {
+                    root.dragMoved(dragFlushTimer.pendingX, dragFlushTimer.pendingY)
+                }
+            }
+            if (fallbackActive) {
+                Theme.windowDragging = false
+            }
+            dragStarted = false
+            fallbackActive = false
+        }
+
         onPressed: (mouse) => {
-            startX = mouse.x
-            startY = mouse.y
+            if (root.maximized) return
+            const gp = mapToGlobal(mouse.x, mouse.y)
+            startGlobalX = gp.x
+            startGlobalY = gp.y
+            winStartX = root.targetWindow ? root.targetWindow.x : 0
+            winStartY = root.targetWindow ? root.targetWindow.y : 0
+            dragStarted = false
+            fallbackActive = false
         }
         onPositionChanged: (mouse) => {
             if (!pressed || root.maximized) return
-            root.dragRequested(mouse.x - startX, mouse.y - startY)
+            const gp = mapToGlobal(mouse.x, mouse.y)
+            const totalDx = gp.x - startGlobalX
+            const totalDy = gp.y - startGlobalY
+
+            if (!dragStarted) {
+                if (Math.abs(totalDx) < 4 && Math.abs(totalDy) < 4) return
+                dragStarted = true
+                if (root.targetWindow && typeof root.targetWindow.startSystemMove === "function") {
+                    if (root.targetWindow.startSystemMove()) {
+                        // Openbox owns the drag natively until release; zero per-pixel QML work
+                        dragStarted = false
+                        return
+                    }
+                }
+                fallbackActive = true
+                Theme.windowDragging = true
+            }
+
+            if (fallbackActive) {
+                if (root.targetWindow) {
+                    dragFlushTimer.pendingX = Math.round(winStartX + totalDx)
+                    dragFlushTimer.pendingY = Math.round(winStartY + totalDy)
+                    if (!dragFlushTimer.running) {
+                        dragFlushTimer.start()
+                    }
+                } else {
+                    root.dragRequested(totalDx, totalDy)
+                }
+            }
         }
+        onReleased: finishDrag()
+        onCanceled: finishDrag()
         onDoubleClicked: {
             if (root.showMaximize) root.maximizeClicked()
         }
@@ -161,7 +235,7 @@ Item {
                 MouseArea {
                     id: minMouse
                     anchors.fill: parent
-                    hoverEnabled: true
+                    hoverEnabled: !Theme.windowDragging
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.minimizeClicked()
                 }
@@ -212,7 +286,7 @@ Item {
                 MouseArea {
                     id: maxMouse
                     anchors.fill: parent
-                    hoverEnabled: true
+                    hoverEnabled: !Theme.windowDragging
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.maximizeClicked()
                 }
@@ -281,7 +355,7 @@ Item {
                 MouseArea {
                     id: closeMouse
                     anchors.fill: parent
-                    hoverEnabled: true
+                    hoverEnabled: !Theme.windowDragging
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.closeClicked()
                 }

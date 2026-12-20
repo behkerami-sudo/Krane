@@ -115,13 +115,14 @@ QStringList UpdateWorker::missingBuildTools()
     return missing;
 }
 
-void UpdateWorker::cleanupStaging()
+bool UpdateWorker::cleanupStaging()
 {
-    if (isBusy()) return;
+    if (isBusy()) return false;
     QDir root(stagingRoot());
-    if (root.exists()) {
-        root.removeRecursively();
+    if (!root.exists()) {
+        return true;
     }
+    return root.removeRecursively();
 }
 
 void UpdateWorker::cancel()
@@ -174,24 +175,41 @@ void UpdateWorker::startBuildFromArchive(const QString &archivePath, const QStri
     m_cancelled = false;
     m_archivePath = archivePath;
     m_versionTag = sanitizeTagForPath(versionTag);
-    const QString uniqueSuffix = QStringLiteral("%1-%2").arg(m_versionTag).arg(QDateTime::currentSecsSinceEpoch());
+    const QString uniqueSuffix = QStringLiteral("%1-%2").arg(m_versionTag).arg(QDateTime::currentMSecsSinceEpoch());
     m_lastErrorLine.clear();
     m_errorSummaryLines.clear();
     m_extractDir = QDir(rootPath).filePath(QStringLiteral("src-%1").arg(uniqueSuffix));
     m_buildDir = QDir(rootPath).filePath(QStringLiteral("build-%1").arg(uniqueSuffix));
     m_sourceDir.clear();
 
-    // Remove any stale extracted sources or build caches from prior runs so old files never pollute the build.
+    // Remove all stale extracted sources, build caches, and old tarballs (except the active download)
+    // so previous runs or manually modified cache folders can never pollute the build.
+    const QString activeArchiveAbs = QFileInfo(m_archivePath).absoluteFilePath();
     const QDir rootDir(rootPath);
-    const QFileInfoList staleDirs = rootDir.entryInfoList(
-        {QStringLiteral("src-*"), QStringLiteral("build-*")},
-        QDir::Dirs | QDir::NoDotAndDotDot
+    const QFileInfoList staleEntries = rootDir.entryInfoList(
+        QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot
     );
-    for (const QFileInfo &fi : staleDirs) {
-        if (!QDir(fi.absoluteFilePath()).removeRecursively()) {
-            emit buildFailed(QStringLiteral("Could not clean stale staging directory: %1").arg(fi.fileName()), false);
-            return;
+    for (const QFileInfo &fi : staleEntries) {
+        if (fi.absoluteFilePath() == activeArchiveAbs) continue;
+        if (fi.isDir() && !fi.isSymLink()) {
+            if (!QDir(fi.absoluteFilePath()).removeRecursively()) {
+                emit buildFailed(QStringLiteral("Could not clean stale staging directory: %1").arg(fi.fileName()), false);
+                return;
+            }
+        } else if (fi.fileName().startsWith(QStringLiteral("krane-update")) || fi.isSymLink()) {
+            if (!QFile::remove(fi.absoluteFilePath())) {
+                emit buildFailed(QStringLiteral("Could not remove stale archive: %1").arg(fi.fileName()), false);
+                return;
+            }
         }
+    }
+    if (QDir(m_extractDir).exists() && !QDir(m_extractDir).removeRecursively()) {
+        emit buildFailed(QStringLiteral("Could not reset extraction directory."), false);
+        return;
+    }
+    if (QDir(m_buildDir).exists() && !QDir(m_buildDir).removeRecursively()) {
+        emit buildFailed(QStringLiteral("Could not reset build directory."), false);
+        return;
     }
     if (!QDir().mkpath(m_extractDir)) {
         emit buildFailed(QStringLiteral("Could not create clean extraction directory."), false);
@@ -199,6 +217,8 @@ void UpdateWorker::startBuildFromArchive(const QString &archivePath, const QStri
     }
 
     emit stageChanged(QStringLiteral("validating"), 0.35, QStringLiteral("Verifying downloaded archive contents…"));
+    emit logLine(QStringLiteral("Archive: %1").arg(activeArchiveAbs));
+    emit logLine(QStringLiteral("Clean extract dir: %1").arg(m_extractDir));
     emit logLine(QStringLiteral("Inspecting tarball entries for path safety…"));
     runStep(Step::ListArchive, QStringLiteral("tar"), {QStringLiteral("-tzf"), m_archivePath});
 }
@@ -480,6 +500,9 @@ void UpdateWorker::finishFailure(const QString &message, bool cancelled)
         m_process->deleteLater();
         m_process = nullptr;
     }
+    if (!m_archivePath.isEmpty() && QFileInfo::exists(m_archivePath)) {
+        QFile::remove(m_archivePath);
+    }
     emit buildFailed(message, cancelled);
 }
 
@@ -547,6 +570,20 @@ bool UpdateWorker::verifyRepositoryContents(const QString &srcDir, QString &erro
         || !QFileInfo::exists(QDir(srcDir).filePath(QStringLiteral("qml/Main.qml")))) {
         errorOut = QStringLiteral("Repository verification failed: missing core Krane Next source files.");
         return false;
+    }
+
+    QFile x11WmFile(QDir(srcDir).filePath(QStringLiteral("src/core/X11WindowManager.cpp")));
+    if (x11WmFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QByteArray x11Src = x11WmFile.read(256 * 1024);
+        x11WmFile.close();
+        if (utils::containsBrokenQt612NativeInterfaceCall(x11Src.toStdString())) {
+            errorOut = QStringLiteral(
+                "Downloaded GitHub commit still contains the broken Qt 6.12 call "
+                "QGuiApplication::nativeInterface in src/core/X11WindowManager.cpp. "
+                "Push the fixed source to GitHub main and check for updates again."
+            );
+            return false;
+        }
     }
 
     return true;

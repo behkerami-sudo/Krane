@@ -299,11 +299,18 @@ void testUpdaterHelpers()
     expect(isOfficialKraneRepoUrl("https://api.github.com/repos/behkerami-sudo/Krane/commits/main?_ts=1700000000000"), "official cache-busted commit api url valid");
     expect(isOfficialKraneRepoUrl("https://api.github.com/repos/behkerami-sudo/Krane/releases/latest"), "official api url valid");
     expect(isOfficialKraneRepoUrl("https://codeload.github.com/behkerami-sudo/Krane/tar.gz/0123456789abcdef"), "official codeload sha url valid");
+    expect(isOfficialKraneRepoUrl("https://codeload.github.com/behkerami-sudo/Krane/tar.gz/0123456789abcdef?_ts=1700000000000"), "official cache-busted codeload url valid");
     expect(isOfficialKraneRepoUrl("https://objects.githubusercontent.com/github-production-release-asset/123"), "github asset redirect valid");
     expect(!isOfficialKraneRepoUrl("https://evil.example.com/behkerami-sudo/Krane"), "evil host rejected");
     expect(!isOfficialKraneRepoUrl("https://github.com/attacker/Krane"), "wrong owner rejected");
     expect(!isOfficialKraneRepoUrl("https://github.com/behkerami-sudo/KraneEvil"), "prefix spoof rejected");
     expect(!isOfficialKraneRepoUrl("http://github.com/behkerami-sudo/Krane"), "http downgrade rejected");
+
+    expect(containsBrokenQt612NativeInterfaceCall("auto *x = QGuiApplication::nativeInterface<QNativeInterface::QX11Application>();"), "broken Qt 6.12 nativeInterface detected");
+    expect(!containsBrokenQt612NativeInterfaceCall("auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();"), "fixed qGuiApp->nativeInterface allowed");
+    expect(!containsBrokenQt612NativeInterfaceCall("// old: QGuiApplication::nativeInterface<T>()\nauto *x = qGuiApp->nativeInterface<T>();"), "line comment ignored");
+    expect(!containsBrokenQt612NativeInterfaceCall("/* QGuiApplication::nativeInterface<T>() */ auto *x = qGuiApp->nativeInterface<T>();"), "block comment ignored");
+    expect(!containsBrokenQt612NativeInterfaceCall("const char *s = \"QGuiApplication::nativeInterface\";"), "string literal ignored");
 
     expect(compareSemVer("0.2.0", "0.2.1") == -1, "0.2.0 < 0.2.1");
     expect(compareSemVer("v0.3.0", "0.2.9") == 1, "v0.3.0 > 0.2.9");

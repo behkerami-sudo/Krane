@@ -40,15 +40,20 @@ if [[ "${CURRENT_DESKTOP^^}" != *"KDE"* ]]; then
     pkill -f "pcmanfm-qt --desktop" >/dev/null 2>&1 || true
 fi
 
-# Start optional picom compositor with MT8183-friendly xrender config if installed.
+# Start optional picom compositor with MT8183/Panfrost-tuned config (falls back safely to xrender).
 if command -v picom >/dev/null 2>&1 && ! pgrep -x picom >/dev/null 2>&1; then
     PICOM_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/krane-next/picom.conf"
+    if [[ ! -f "$PICOM_CFG" && -f /usr/share/krane-next/picom.conf ]]; then
+        PICOM_CFG="/usr/share/krane-next/picom.conf"
+    fi
     if [[ -f "$PICOM_CFG" ]]; then
-        picom --config "$PICOM_CFG" -b || true
-    elif [[ -f /usr/share/krane-next/picom.conf ]]; then
-        picom --config /usr/share/krane-next/picom.conf -b || true
+        picom --config "$PICOM_CFG" -b >/dev/null 2>&1 \
+            || picom --config "$PICOM_CFG" --backend xrender --xrender-sync-fence -b >/dev/null 2>&1 \
+            || true
     else
-        picom -b || true
+        picom --backend glx --vsync --use-damage --no-fading-openclose -b >/dev/null 2>&1 \
+            || picom --backend xrender --vsync --use-damage --xrender-sync-fence -b >/dev/null 2>&1 \
+            || true
     fi
 fi
 

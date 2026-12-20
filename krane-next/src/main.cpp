@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QSurfaceFormat>
 #include <QTextStream>
 
 #include "core/AppIndexService.h"
@@ -68,6 +69,12 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) {
         qputenv("QSG_RENDER_LOOP", "basic");
     }
+
+    // Favor clean 60Hz vsync pacing with double buffering (avoids runaway swaps & triple-buffer VRAM waste).
+    QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
+    fmt.setSwapInterval(1);
+    fmt.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
+    QSurfaceFormat::setDefaultFormat(fmt);
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

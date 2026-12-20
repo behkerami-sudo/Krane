@@ -2,6 +2,8 @@ import QtQuick
 import KraneNext
 
 // Reference G1: White circular analog clock with perimeter ticks, black hands, and red second hand.
+// Uses static scene-graph ticks and GPU-rotated Rectangle hands to avoid per-second Canvas
+// repaints and CPU->GPU texture uploads on Mali/Panfrost.
 RefTile {
     id: root
     widgetId: "analog_clock_light"
@@ -19,10 +21,19 @@ RefTile {
         root.hourVal = now.getHours() % 12
         root.minVal = now.getMinutes()
         root.secVal = now.getSeconds()
-        clockCanvas.requestPaint()
     }
 
     Component.onCompleted: syncTime()
+    onVisibleChanged: {
+        if (visible && Theme.desktopActive) syncTime()
+    }
+
+    Connections {
+        target: Theme
+        function onDesktopActiveChanged() {
+            if (root.visible && Theme.desktopActive) root.syncTime()
+        }
+    }
 
     Timer {
         interval: 1000
@@ -31,74 +42,110 @@ RefTile {
         onTriggered: root.syncTime()
     }
 
-    Canvas {
-        id: clockCanvas
+    Item {
+        id: dial
         anchors.fill: parent
-        renderStrategy: Canvas.Cooperative
-        antialiasing: true
+        readonly property real rad: Math.min(width, height) * 0.45
 
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            const cx = width / 2
-            const cy = height / 2
-            const rad = Math.min(width, height) * 0.45
+        // Static 60 tick marks around perimeter (zero per-second repaints)
+        Repeater {
+            model: 60
 
-            // 60 tick marks around perimeter
-            for (let i = 0; i < 60; ++i) {
-                const ang = (i / 60.0) * Math.PI * 2 - Math.PI / 2
-                const isMajor = (i % 5 === 0)
-                const inner = isMajor ? rad * 0.85 : rad * 0.92
-                ctx.beginPath()
-                ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner)
-                ctx.lineTo(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad)
-                ctx.strokeStyle = isMajor ? "#151618" : "#62666E"
-                ctx.lineWidth = isMajor ? 2.0 : 1.1
-                ctx.lineCap = "round"
-                ctx.stroke()
+            Rectangle {
+                id: tickRect
+                required property int index
+                readonly property bool isMajor: (tickRect.index % 5 === 0)
+                readonly property real tickLen: tickRect.isMajor ? dial.rad * 0.15 : dial.rad * 0.08
+                width: tickRect.isMajor ? 2.0 : 1.1
+                height: tickRect.tickLen
+                radius: tickRect.width / 2
+                color: tickRect.isMajor ? "#151618" : "#62666E"
+                x: (dial.width - tickRect.width) / 2
+                y: dial.height / 2 - dial.rad
+                antialiasing: true
+                transform: Rotation {
+                    origin.x: tickRect.width / 2
+                    origin.y: dial.rad
+                    angle: tickRect.index * 6
+                }
+            }
+        }
+
+        // Hour hand
+        Rectangle {
+            id: hourHand
+            readonly property real handLen: dial.rad * 0.48
+            width: 3.2
+            height: hourHand.handLen + hourHand.width
+            radius: hourHand.width / 2
+            color: "#151618"
+            x: (dial.width - hourHand.width) / 2
+            y: dial.height / 2 - hourHand.handLen - hourHand.width / 2
+            antialiasing: true
+            transform: Rotation {
+                origin.x: hourHand.width / 2
+                origin.y: hourHand.handLen + hourHand.width / 2
+                angle: ((root.hourVal + root.minVal / 60.0) / 12.0) * 360.0
+            }
+        }
+
+        // Minute hand
+        Rectangle {
+            id: minuteHand
+            readonly property real handLen: dial.rad * 0.68
+            width: 2.6
+            height: minuteHand.handLen + minuteHand.width
+            radius: minuteHand.width / 2
+            color: "#151618"
+            x: (dial.width - minuteHand.width) / 2
+            y: dial.height / 2 - minuteHand.handLen - minuteHand.width / 2
+            antialiasing: true
+            transform: Rotation {
+                origin.x: minuteHand.width / 2
+                origin.y: minuteHand.handLen + minuteHand.width / 2
+                angle: ((root.minVal + root.secVal / 60.0) / 60.0) * 360.0
+            }
+        }
+
+        // Red second hand with counterweight and prominent red dot
+        Item {
+            id: secondHandGroup
+            anchors.fill: parent
+            transform: Rotation {
+                origin.x: dial.width / 2
+                origin.y: dial.height / 2
+                angle: (root.secVal / 60.0) * 360.0
             }
 
-            // Hour hand
-            const hAng = ((root.hourVal + root.minVal / 60.0) / 12.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.moveTo(cx, cy)
-            ctx.lineTo(cx + Math.cos(hAng) * rad * 0.48, cy + Math.sin(hAng) * rad * 0.48)
-            ctx.strokeStyle = "#151618"
-            ctx.lineWidth = 3.2
-            ctx.lineCap = "round"
-            ctx.stroke()
+            Rectangle {
+                width: 1.6
+                height: dial.rad * 0.94
+                radius: 0.8
+                color: "#D71921"
+                x: (secondHandGroup.width - width) / 2
+                y: secondHandGroup.height / 2 - dial.rad * 0.78
+                antialiasing: true
+            }
 
-            // Minute hand
-            const mAng = ((root.minVal + root.secVal / 60.0) / 60.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.moveTo(cx, cy)
-            ctx.lineTo(cx + Math.cos(mAng) * rad * 0.68, cy + Math.sin(mAng) * rad * 0.68)
-            ctx.strokeStyle = "#151618"
-            ctx.lineWidth = 2.6
-            ctx.lineCap = "round"
-            ctx.stroke()
+            Rectangle {
+                width: 7.2
+                height: 7.2
+                radius: 3.6
+                color: "#D71921"
+                x: (secondHandGroup.width - width) / 2
+                y: secondHandGroup.height / 2 - dial.rad * 0.56 - height / 2
+                antialiasing: true
+            }
+        }
 
-            // Red second hand with circular tip counter-weight
-            const sAng = (root.secVal / 60.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.moveTo(cx - Math.cos(sAng) * rad * 0.16, cy - Math.sin(sAng) * rad * 0.16)
-            ctx.lineTo(cx + Math.cos(sAng) * rad * 0.78, cy + Math.sin(sAng) * rad * 0.78)
-            ctx.strokeStyle = "#D71921"
-            ctx.lineWidth = 1.6
-            ctx.lineCap = "round"
-            ctx.stroke()
-
-            // Prominent red dot along second hand matching reference
-            ctx.beginPath()
-            ctx.arc(cx + Math.cos(sAng) * rad * 0.56, cy + Math.sin(sAng) * rad * 0.56, 3.6, 0, Math.PI * 2)
-            ctx.fillStyle = "#D71921"
-            ctx.fill()
-
-            // Center cap
-            ctx.beginPath()
-            ctx.arc(cx, cy, 2.8, 0, Math.PI * 2)
-            ctx.fillStyle = "#151618"
-            ctx.fill()
+        // Center cap
+        Rectangle {
+            width: 5.6
+            height: 5.6
+            radius: 2.8
+            color: "#151618"
+            anchors.centerIn: parent
+            antialiasing: true
         }
     }
 }

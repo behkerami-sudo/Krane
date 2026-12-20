@@ -661,6 +661,68 @@ inline bool isSafeBuildDirName(std::string_view name)
     return true;
 }
 
+// Detects the Qt 6.12 compile-breaking static call QGuiApplication::nativeInterface<...>
+// in source code while ignoring single-line and block comments.
+inline bool containsBrokenQt612NativeInterfaceCall(std::string_view src)
+{
+    std::string cleaned;
+    cleaned.reserve(src.size());
+    bool inLineComment = false;
+    bool inBlockComment = false;
+    bool inString = false;
+    char quote = '\0';
+
+    for (std::size_t i = 0; i < src.size(); ++i) {
+        const char c = src[i];
+        const char next = (i + 1 < src.size()) ? src[i + 1] : '\0';
+
+        if (inLineComment) {
+            if (c == '\n') {
+                inLineComment = false;
+                cleaned.push_back(c);
+            }
+            continue;
+        }
+        if (inBlockComment) {
+            if (c == '*' && next == '/') {
+                inBlockComment = false;
+                ++i;
+            } else if (c == '\n') {
+                cleaned.push_back(c);
+            }
+            continue;
+        }
+        if (inString) {
+            if (c == '\\' && i + 1 < src.size()) {
+                ++i;
+                continue;
+            }
+            if (c == quote) {
+                inString = false;
+            }
+            continue;
+        }
+        if (c == '/' && next == '/') {
+            inLineComment = true;
+            ++i;
+            continue;
+        }
+        if (c == '/' && next == '*') {
+            inBlockComment = true;
+            ++i;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            inString = true;
+            quote = c;
+            continue;
+        }
+        cleaned.push_back(c);
+    }
+
+    return cleaned.find("QGuiApplication::nativeInterface") != std::string::npos;
+}
+
 } // namespace krane::utils
 
 

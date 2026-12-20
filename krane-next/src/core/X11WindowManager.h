@@ -57,8 +57,10 @@ private:
     void setWindowStateAtoms(xcb_window_t win, const QList<xcb_atom_t> &atoms);
     void setStickyAllDesktops(xcb_window_t win);
     void setNoFocusHint(xcb_window_t win);
-    void sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2 = XCB_ATOM_NONE);
-    void sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1 = 0, uint32_t d2 = 0, uint32_t d3 = 0);
+    void sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2 = XCB_ATOM_NONE, bool flush = true);
+    void sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1 = 0, uint32_t d2 = 0, uint32_t d3 = 0, bool flush = true);
+    void raiseWindowInternal(QWindow *window, bool flush);
+    void lowerWindowInternal(QWindow *window, bool flush);
     void ensureWindowPropertyMask(xcb_window_t win);
     void scheduleRefresh(bool includeWorkspaces);
 
@@ -82,6 +84,7 @@ private:
     QVariantList m_windows;
     QVariantList m_workspaces;
     QHash<xcb_window_t, bool> m_trackedWindows;
+    mutable QHash<QString, QString> m_iconNameCache;
     int m_currentWorkspace = 0;
     int m_workspaceCount = 4;
     quint64 m_activeWindowId = 0;
@@ -92,6 +95,11 @@ private:
     QPointer<QWindow> m_desktopWindow;
     int m_lastStrutSize = 0;
     QString m_lastDockEdge = QStringLiteral("bottom");
+    xcb_window_t m_lastStrutWin = XCB_WINDOW_NONE;
+    uint32_t m_lastStrutValue = 0;
+    uint32_t m_lastStrutStartX = 0;
+    uint32_t m_lastStrutEndX = 0;
+    bool m_hasLastStrut = false;
 
     QTimer m_refreshTimer;
     bool m_pendingWorkspaces = false;

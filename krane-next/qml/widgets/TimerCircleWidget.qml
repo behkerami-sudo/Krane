@@ -54,7 +54,7 @@ RefTile {
             color: "#D71921"
             opacity: root.running ? (root.elapsedSec % 2 === 0 ? 1.0 : 0.45) : 1.0
             anchors.verticalCenter: parent.verticalCenter
-            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.windowDragging ? 0 : 180 } }
         }
 
         Text {

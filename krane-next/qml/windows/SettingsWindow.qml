@@ -227,6 +227,7 @@ Window {
             WindowTitleBar {
                 id: titleBar
                 width: parent.width
+                targetWindow: settingsWin
                 title: "Krane Settings"
                 subtitle: "System preferences & unified OS theme"
                 iconName: "preferences-desktop-theme"
@@ -235,9 +236,9 @@ Window {
                 onMinimizeClicked: shellState.closeAllPopups()
                 onMaximizeClicked: settingsWin.toggleMaximize()
                 onCloseClicked: shellState.closeAllPopups()
-                onDragRequested: (dx, dy) => {
-                    settingsWin.x += dx
-                    settingsWin.y += dy
+                onDragMoved: (targetX, targetY) => {
+                    settingsWin.x = targetX
+                    settingsWin.y = targetY
                 }
 
                 ActionButton {

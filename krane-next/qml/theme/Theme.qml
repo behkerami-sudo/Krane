@@ -198,7 +198,8 @@ QtObject {
     property bool animationsEnabled: true
     property bool reduceMotion: false
     property string ambientAnimations: "smart"     // "smart" | "continuous" | "off"
-    property bool desktopActive: true              // false when covered by maximized window / launcher
+    property bool desktopActive: true              // false when covered by maximized window / launcher / files
+    property bool windowDragging: false            // true during window or widget drag/resize to keep 60Hz smooth
     property string animationIntensity: "balanced" // "subtle" | "balanced" | "expressive"
     property real animationSpeed: 1.0              // 0.5x .. 2.0x
 

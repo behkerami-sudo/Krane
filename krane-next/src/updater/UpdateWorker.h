@@ -28,7 +28,7 @@ public:
 
     void startBuildFromArchive(const QString &archivePath, const QString &versionTag);
     void cancel();
-    void cleanupStaging();
+    bool cleanupStaging();
 
 signals:
     void stageChanged(const QString &stage, double progress, const QString &detail);

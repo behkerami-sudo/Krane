@@ -63,7 +63,7 @@ QtObject {
     property Binding fontScaleBinding: Binding { target: Theme; property: "fontScale"; value: configService.fontScale }
     property Binding animBinding: Binding { target: Theme; property: "animationsEnabled"; value: configService.animationsEnabled }
     property Binding ambientBinding: Binding { target: Theme; property: "ambientAnimations"; value: configService.ambientAnimations }
-    property Binding desktopActiveBinding: Binding { target: Theme; property: "desktopActive"; value: !windowManager.hasMaximizedWindow && !shellState.launcherOpen && !shellState.settingsOpen }
+    property Binding desktopActiveBinding: Binding { target: Theme; property: "desktopActive"; value: !windowManager.hasMaximizedWindow && !shellState.launcherOpen && !shellState.settingsOpen && !shellState.filesOpen && !Theme.windowDragging }
     property Binding reduceMotionBinding: Binding { target: Theme; property: "reduceMotion"; value: configService.reduceMotion }
     property Binding animIntensityBinding: Binding { target: Theme; property: "animationIntensity"; value: configService.animationIntensity }
     property Binding animSpeedBinding: Binding { target: Theme; property: "animationSpeed"; value: configService.animationSpeed }

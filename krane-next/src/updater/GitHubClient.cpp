@@ -132,6 +132,7 @@ void GitHubClient::fetchMainCommit()
         return;
     }
 
+    m_nam.clearAccessCache();
     QNetworkReply *reply = m_nam.get(makeApiRequest(QUrl(commitUrlStr)));
     m_checkReply = reply;
 
@@ -178,10 +179,11 @@ void GitHubClient::fetchMainCommit()
         info.commitSha = sha;
         info.summary = firstLine.isEmpty() ? QStringLiteral("Latest commit on main") : firstLine;
         info.changelog = sanitizePlainNotes(message.isEmpty() ? info.summary : message);
-        // Pin download directly to immutable full commit SHA on codeload to bypass stale branch caches.
-        info.downloadUrl = QString::fromLatin1(kCodeloadBase) + QStringLiteral("/tar.gz/") + sha;
+        // Pin download directly to immutable full commit SHA on codeload with cache-busting timestamp.
+        const QString dlStamp = QStringLiteral("?_ts=%1").arg(QDateTime::currentMSecsSinceEpoch());
+        info.downloadUrl = QString::fromLatin1(kCodeloadBase) + QStringLiteral("/tar.gz/") + sha + dlStamp;
         if (!utils::isOfficialKraneRepoUrl(info.downloadUrl.toStdString())) {
-            info.downloadUrl = QString::fromLatin1(kApiBase) + QStringLiteral("/tarball/") + sha;
+            info.downloadUrl = QString::fromLatin1(kApiBase) + QStringLiteral("/tarball/") + sha + dlStamp;
         }
         info.htmlUrl = obj.value(QStringLiteral("html_url")).toString().trimmed();
         if (!utils::isOfficialKraneRepoUrl(info.htmlUrl.toStdString())) {
@@ -212,6 +214,7 @@ void GitHubClient::downloadTarball(const QString &url, const QString &destFilePa
         return;
     }
 
+    m_nam.clearAccessCache();
     startDownloadHop(QUrl(url), destFilePath, 0);
 }
 

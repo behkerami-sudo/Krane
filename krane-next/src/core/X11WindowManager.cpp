@@ -17,7 +17,7 @@ X11WindowManager::X11WindowManager(QObject *parent)
     : WindowBackend(parent)
 {
     m_refreshTimer.setSingleShot(true);
-    m_refreshTimer.setInterval(30);
+    m_refreshTimer.setInterval(50);
     connect(&m_refreshTimer, &QTimer::timeout, this, [this]() {
         if (m_pendingWorkspaces) {
             m_pendingWorkspaces = false;
@@ -177,41 +177,57 @@ void X11WindowManager::configureDockWindow(QWindow *window, int strutSize, const
     updateDockStrut(window, strutSize, edge);
 }
 
-void X11WindowManager::raiseWindow(QWindow *window)
+void X11WindowManager::raiseWindowInternal(QWindow *window, bool flush)
 {
     if (!m_conn || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
     if (win == XCB_WINDOW_NONE) return;
     const uint32_t values[] = { XCB_STACK_MODE_ABOVE };
     xcb_configure_window(m_conn, win, XCB_CONFIG_WINDOW_STACK_MODE, values);
-    xcb_flush(m_conn);
+    if (flush) xcb_flush(m_conn);
 }
 
-void X11WindowManager::lowerWindow(QWindow *window)
+void X11WindowManager::lowerWindowInternal(QWindow *window, bool flush)
 {
     if (!m_conn || !window) return;
     const xcb_window_t win = static_cast<xcb_window_t>(window->winId());
     if (win == XCB_WINDOW_NONE) return;
     const uint32_t values[] = { XCB_STACK_MODE_BELOW };
     xcb_configure_window(m_conn, win, XCB_CONFIG_WINDOW_STACK_MODE, values);
-    xcb_flush(m_conn);
+    if (flush) xcb_flush(m_conn);
+}
+
+void X11WindowManager::raiseWindow(QWindow *window)
+{
+    raiseWindowInternal(window, true);
+}
+
+void X11WindowManager::lowerWindow(QWindow *window)
+{
+    lowerWindowInternal(window, true);
 }
 
 void X11WindowManager::enforceShellStacking(bool dockShouldBeVisible)
 {
     if (!m_ewmhReady) return;
+    bool didWork = false;
     if (m_desktopWindow && m_desktopWindow->isVisible()) {
         const xcb_window_t dwin = static_cast<xcb_window_t>(m_desktopWindow->winId());
         setWindowType(dwin, m_ewmh._NET_WM_WINDOW_TYPE_DESKTOP);
-        sendWindowStateClientMessage(dwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_BELOW, m_ewmh._NET_WM_STATE_STICKY);
-        lowerWindow(m_desktopWindow);
+        sendWindowStateClientMessage(dwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_BELOW, m_ewmh._NET_WM_STATE_STICKY, false);
+        lowerWindowInternal(m_desktopWindow, false);
+        didWork = true;
     }
     if (dockShouldBeVisible && m_dockWindow && m_dockWindow->isVisible()) {
         const xcb_window_t pwin = static_cast<xcb_window_t>(m_dockWindow->winId());
         setWindowType(pwin, m_ewmh._NET_WM_WINDOW_TYPE_DOCK);
-        sendWindowStateClientMessage(pwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_ABOVE, m_ewmh._NET_WM_STATE_STICKY);
-        raiseWindow(m_dockWindow);
+        sendWindowStateClientMessage(pwin, 1 /* _NET_WM_STATE_ADD */, m_ewmh._NET_WM_STATE_ABOVE, m_ewmh._NET_WM_STATE_STICKY, false);
+        raiseWindowInternal(m_dockWindow, false);
         updateDockStrut(m_dockWindow, m_lastStrutSize, m_lastDockEdge);
+        didWork = false; // updateDockStrut already flushes if strut changed
+        xcb_flush(m_conn);
+    } else if (didWork && m_conn) {
+        xcb_flush(m_conn);
     }
 }
 
@@ -254,6 +270,17 @@ void X11WindowManager::updateDockStrut(QWindow *window, int strutSize, const QSt
         partial[11] = endX;
         legacy[3] = bottomStrut;
     }
+
+    const uint32_t activeStrut = (edge == QStringLiteral("top")) ? partial[2] : partial[3];
+    if (m_hasLastStrut && m_lastStrutWin == win && m_lastStrutValue == activeStrut &&
+        m_lastStrutStartX == startX && m_lastStrutEndX == endX && m_lastDockEdge == edge) {
+        return;
+    }
+    m_hasLastStrut = true;
+    m_lastStrutWin = win;
+    m_lastStrutValue = activeStrut;
+    m_lastStrutStartX = startX;
+    m_lastStrutEndX = endX;
 
     xcb_change_property(
         m_conn,
@@ -335,13 +362,13 @@ void X11WindowManager::configureOverlayWindow(QWindow *window, bool keepAbove, b
     xcb_flush(m_conn);
 }
 
-void X11WindowManager::sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2)
+void X11WindowManager::sendWindowStateClientMessage(xcb_window_t win, uint32_t action, xcb_atom_t prop1, xcb_atom_t prop2, bool flush)
 {
     if (!m_ewmhReady || win == XCB_WINDOW_NONE) return;
-    sendClientMessage(win, m_ewmh._NET_WM_STATE, action, prop1, prop2, 2);
+    sendClientMessage(win, m_ewmh._NET_WM_STATE, action, prop1, prop2, 2, flush);
 }
 
-void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1, uint32_t d2, uint32_t d3)
+void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, uint32_t d0, uint32_t d1, uint32_t d2, uint32_t d3, bool flush)
 {
     if (!m_conn || !m_screen) return;
 
@@ -362,7 +389,7 @@ void X11WindowManager::sendClientMessage(xcb_window_t target, xcb_atom_t type, u
         XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
         reinterpret_cast<const char *>(&ev)
     );
-    xcb_flush(m_conn);
+    if (flush) xcb_flush(m_conn);
 }
 
 void X11WindowManager::activateOrMinimize(quint64 windowId)
@@ -440,6 +467,7 @@ void X11WindowManager::scheduleRefresh(bool includeWorkspaces)
 void X11WindowManager::refresh()
 {
     if (!m_ewmhReady) return;
+    m_iconNameCache.clear();
     updateCompositorState();
     updateWorkspaces();
     updateWindowList();
@@ -502,8 +530,10 @@ void X11WindowManager::updateWorkspaces()
         });
     }
 
-    m_workspaces = list;
-    emit workspacesChanged();
+    if (list != m_workspaces) {
+        m_workspaces = list;
+        emit workspacesChanged();
+    }
     if (currentChanged) {
         emit currentWorkspaceChanged();
     }
@@ -718,17 +748,24 @@ QString X11WindowManager::resolveIconNameForClass(const QString &wmClass) const
         return QStringLiteral("application-x-executable");
     }
     const QString lower = wmClass.toLower();
-    if (QIcon::hasThemeIcon(lower)) return lower;
+    const auto it = m_iconNameCache.constFind(lower);
+    if (it != m_iconNameCache.constEnd()) {
+        return it.value();
+    }
 
-    if (lower.contains(QStringLiteral("terminal"))) return QStringLiteral("utilities-terminal");
-    if (lower.contains(QStringLiteral("pcmanfm"))) return QStringLiteral("system-file-manager");
-    if (lower.contains(QStringLiteral("firefox"))) return QStringLiteral("firefox");
-    if (lower.contains(QStringLiteral("chromium"))) return QStringLiteral("chromium");
-    if (lower.contains(QStringLiteral("code"))) return QStringLiteral("vscode");
-    if (lower.contains(QStringLiteral("featherpad"))) return QStringLiteral("accessories-text-editor");
-    if (lower.contains(QStringLiteral("onboard"))) return QStringLiteral("input-keyboard");
+    QString resolved;
+    if (QIcon::hasThemeIcon(lower)) resolved = lower;
+    else if (lower.contains(QStringLiteral("terminal"))) resolved = QStringLiteral("utilities-terminal");
+    else if (lower.contains(QStringLiteral("pcmanfm"))) resolved = QStringLiteral("system-file-manager");
+    else if (lower.contains(QStringLiteral("firefox"))) resolved = QStringLiteral("firefox");
+    else if (lower.contains(QStringLiteral("chromium"))) resolved = QStringLiteral("chromium");
+    else if (lower.contains(QStringLiteral("code"))) resolved = QStringLiteral("vscode");
+    else if (lower.contains(QStringLiteral("featherpad"))) resolved = QStringLiteral("accessories-text-editor");
+    else if (lower.contains(QStringLiteral("onboard"))) resolved = QStringLiteral("input-keyboard");
+    else resolved = lower;
 
-    return lower;
+    m_iconNameCache.insert(lower, resolved);
+    return resolved;
 }
 
 bool X11WindowManager::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *)

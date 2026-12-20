@@ -2,6 +2,7 @@ import QtQuick
 import KraneNext
 
 // Reference C3: Dark circular minimalist analog clock with thick hands and red second dot.
+// Uses GPU-rotated Rectangle primitives to avoid per-second Canvas repaints and texture uploads.
 RefTile {
     id: root
     widgetId: "analog_clock_dark"
@@ -19,10 +20,19 @@ RefTile {
         root.hourVal = now.getHours() % 12
         root.minVal = now.getMinutes()
         root.secVal = now.getSeconds()
-        clockCanvas.requestPaint()
     }
 
     Component.onCompleted: syncTime()
+    onVisibleChanged: {
+        if (visible && Theme.desktopActive) syncTime()
+    }
+
+    Connections {
+        target: Theme
+        function onDesktopActiveChanged() {
+            if (root.visible && Theme.desktopActive) root.syncTime()
+        }
+    }
 
     Timer {
         interval: 1000
@@ -31,45 +41,67 @@ RefTile {
         onTriggered: root.syncTime()
     }
 
-    Canvas {
-        id: clockCanvas
+    Item {
+        id: dial
         anchors.fill: parent
-        renderStrategy: Canvas.Cooperative
-        antialiasing: true
+        readonly property real rad: Math.min(width, height) * 0.41
 
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            const cx = width / 2
-            const cy = height / 2
-            const rad = Math.min(width, height) * 0.41
+        // Thick white hour hand
+        Rectangle {
+            id: hourHand
+            readonly property real handLen: dial.rad * 0.50
+            width: Math.max(7, dial.width * 0.055)
+            height: hourHand.handLen + hourHand.width
+            radius: hourHand.width / 2
+            color: "#FFFFFF"
+            x: (dial.width - hourHand.width) / 2
+            y: dial.height / 2 - hourHand.handLen - hourHand.width / 2
+            antialiasing: true
+            transform: Rotation {
+                origin.x: hourHand.width / 2
+                origin.y: hourHand.handLen + hourHand.width / 2
+                angle: ((root.hourVal + root.minVal / 60.0) / 12.0) * 360.0
+            }
+        }
 
-            // Thick white hour hand
-            const hAng = ((root.hourVal + root.minVal / 60.0) / 12.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.moveTo(cx, cy)
-            ctx.lineTo(cx + Math.cos(hAng) * rad * 0.50, cy + Math.sin(hAng) * rad * 0.50)
-            ctx.strokeStyle = "#FFFFFF"
-            ctx.lineWidth = Math.max(7, width * 0.055)
-            ctx.lineCap = "round"
-            ctx.stroke()
+        // Thick muted gray minute hand
+        Rectangle {
+            id: minuteHand
+            readonly property real handLen: dial.rad * 0.78
+            width: Math.max(6, dial.width * 0.048)
+            height: minuteHand.handLen + minuteHand.width
+            radius: minuteHand.width / 2
+            color: "#9C9EA5"
+            x: (dial.width - minuteHand.width) / 2
+            y: dial.height / 2 - minuteHand.handLen - minuteHand.width / 2
+            antialiasing: true
+            transform: Rotation {
+                origin.x: minuteHand.width / 2
+                origin.y: minuteHand.handLen + minuteHand.width / 2
+                angle: ((root.minVal + root.secVal / 60.0) / 60.0) * 360.0
+            }
+        }
 
-            // Thick muted gray minute hand
-            const mAng = ((root.minVal + root.secVal / 60.0) / 60.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.moveTo(cx, cy)
-            ctx.lineTo(cx + Math.cos(mAng) * rad * 0.78, cy + Math.sin(mAng) * rad * 0.78)
-            ctx.strokeStyle = "#9C9EA5"
-            ctx.lineWidth = Math.max(6, width * 0.048)
-            ctx.lineCap = "round"
-            ctx.stroke()
+        // Minimalist red orbiting second dot near rim
+        Item {
+            id: secondDotGroup
+            anchors.fill: parent
+            transform: Rotation {
+                origin.x: dial.width / 2
+                origin.y: dial.height / 2
+                angle: (root.secVal / 60.0) * 360.0
+            }
 
-            // Minimalist red orbiting second dot near rim
-            const sAng = (root.secVal / 60.0) * Math.PI * 2 - Math.PI / 2
-            ctx.beginPath()
-            ctx.arc(cx + Math.cos(sAng) * rad * 0.96, cy + Math.sin(sAng) * rad * 0.96, Math.max(3.5, width * 0.025), 0, Math.PI * 2)
-            ctx.fillStyle = "#D71921"
-            ctx.fill()
+            Rectangle {
+                readonly property real dotRad: Math.max(3.5, dial.width * 0.025)
+                width: dotRad * 2
+                height: dotRad * 2
+                radius: dotRad
+                color: "#D71921"
+                x: (secondDotGroup.width - width) / 2
+                y: secondDotGroup.height / 2 - dial.rad * 0.96 - dotRad
+                antialiasing: true
+            }
         }
     }
 }

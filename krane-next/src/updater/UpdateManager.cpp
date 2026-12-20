@@ -124,6 +124,10 @@ UpdateManager::UpdateManager(QObject *parent)
     });
 
     connect(&m_worker, &UpdateWorker::buildFailed, this, [this](const QString &err, bool cancelled) {
+        if (!m_pendingArchivePath.isEmpty()) {
+            QFile::remove(m_pendingArchivePath);
+            m_pendingArchivePath.clear();
+        }
         if (cancelled) {
             m_errorMessage.clear();
             appendLog(QStringLiteral("Build cancelled. Working installation untouched."));
@@ -270,18 +274,28 @@ void UpdateManager::startDownloadAndInstall()
     m_logLines.clear();
     emit logChanged();
 
-    m_worker.cleanupStaging();
+    if (!m_worker.cleanupStaging()) {
+        m_errorMessage = QStringLiteral("Could not clean previous updater cache directory: %1").arg(m_worker.stagingRoot());
+        appendLog(m_errorMessage);
+        setStatus(QStringLiteral("failed"), 0.0, m_errorMessage);
+        return;
+    }
     const QString root = m_worker.stagingRoot();
     if (!QDir().mkpath(root)) {
         m_errorMessage = QStringLiteral("Could not create updater cache directory.");
         setStatus(QStringLiteral("failed"), 0.0, m_errorMessage);
         return;
     }
-    const QString archivePath = QDir(root).filePath(QStringLiteral("krane-update.tar.gz"));
+    const QString shortSha = m_latestInfo.commitSha.left(7).isEmpty() ? QStringLiteral("latest") : m_latestInfo.commitSha.left(7);
+    const QString archivePath = QDir(root).filePath(
+        QStringLiteral("krane-update-%1-%2.tar.gz").arg(shortSha).arg(QDateTime::currentMSecsSinceEpoch())
+    );
     m_pendingArchivePath = archivePath;
 
     setStatus(QStringLiteral("downloading"), 0.05, QStringLiteral("Connecting to GitHub…"));
-    appendLog(QStringLiteral("Downloading %1 from official repository (no cache)…").arg(m_latestInfo.version));
+    appendLog(QStringLiteral("Downloading %1 (commit %2) from official repository (no cache)…")
+                  .arg(m_latestInfo.version, m_latestInfo.commitSha.isEmpty() ? QStringLiteral("unknown") : m_latestInfo.commitSha));
+    appendLog(QStringLiteral("Source URL: %1").arg(m_latestInfo.downloadUrl));
     m_client.downloadTarball(m_latestInfo.downloadUrl, archivePath);
 }
 

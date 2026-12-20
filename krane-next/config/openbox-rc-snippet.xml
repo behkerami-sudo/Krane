@@ -102,4 +102,12 @@
     <autoHide>yes</autoHide>
     <noStrut>yes</noStrut>
   </dock>
+
+  Optional MT8183 / ARM64 drag & resize responsiveness tuning inside <theme> and <resize>:
+  <theme>
+    <animateIconify>no</animateIconify>
+  </theme>
+  <resize>
+    <drawContents>no</drawContents>
+  </resize>
 -->

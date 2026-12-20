@@ -82,7 +82,28 @@ Item {
         cursorShape: root.editMode ? Qt.SizeAllCursor : Qt.ArrowCursor
         drag.target: root
         z: 8
-        onReleased: root.movedTo(root.x, root.y)
+        property bool draggingSelf: false
+
+        function endDrag() {
+            if (draggingSelf) {
+                draggingSelf = false
+                Theme.windowDragging = false
+            }
+        }
+
+        onPressed: {
+            if (root.editMode) {
+                draggingSelf = true
+                Theme.windowDragging = true
+            }
+        }
+        onReleased: {
+            endDrag()
+            root.movedTo(root.x, root.y)
+        }
+        onCanceled: endDrag()
+        onEnabledChanged: if (!enabled) endDrag()
+        Component.onDestruction: endDrag()
     }
 
     // Optional Edit Mode resize handle
@@ -111,6 +132,14 @@ Item {
             property real startY: 0
             property real startW: 0
             property real startH: 0
+            property bool resizingSelf: false
+
+            function endResize() {
+                if (resizingSelf) {
+                    resizingSelf = false
+                    Theme.windowDragging = false
+                }
+            }
 
             onPressed: (mouse) => {
                 const pt = mapToItem(root.parent, mouse.x, mouse.y)
@@ -118,6 +147,8 @@ Item {
                 startY = pt.y
                 startW = root.width
                 startH = root.height
+                resizingSelf = true
+                Theme.windowDragging = true
             }
             onPositionChanged: (mouse) => {
                 if (!pressed) return
@@ -125,7 +156,13 @@ Item {
                 root.width = Math.max(root.minW, Math.min(root.maxW, Math.round(startW + (pt.x - startX))))
                 root.height = Math.max(root.minH, Math.min(root.maxH, Math.round(startH + (pt.y - startY))))
             }
-            onReleased: root.resizedTo(Math.round(root.width), Math.round(root.height))
+            onReleased: {
+                endResize()
+                root.resizedTo(Math.round(root.width), Math.round(root.height))
+            }
+            onCanceled: endResize()
+            onVisibleChanged: if (!visible) endResize()
+            Component.onDestruction: endResize()
         }
     }
 }

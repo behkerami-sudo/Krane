@@ -186,6 +186,23 @@ if (/wayland|layer-shell|zwlr_/i.test(cmake)) {
     ok("No Wayland-only dependencies in CMakeLists.txt");
 }
 
+if (cmake.includes("NO_RESOURCE_TARGET_PATH")) {
+    bad("NO_RESOURCE_TARGET_PATH must remain removed from CMakeLists.txt");
+} else {
+    ok("NO_RESOURCE_TARGET_PATH absent from CMakeLists.txt");
+}
+
+let badNativeIface = [];
+for (const rel of allSources.filter(f => /\.(cpp|h)$/.test(f))) {
+    const raw = stripStringsAndComments(fs.readFileSync(path.join(root, rel), "utf8"));
+    if (raw.includes("QGuiApplication::nativeInterface")) badNativeIface.push(rel);
+}
+if (badNativeIface.length === 0) {
+    ok("No broken QGuiApplication::nativeInterface calls in src/");
+} else {
+    bad("Broken QGuiApplication::nativeInterface call in: " + badNativeIface.join(", "));
+}
+
 // 2i. Verify context properties used in QML are registered in main.cpp
 const registeredProps = new Set([...mainCpp.matchAll(/setContextProperty\s*\(\s*QStringLiteral\("([^"]+)"\)/g)].map(m => m[1]));
 const knownGlobals = ["configService", "shellState", "windowManager", "appIndex", "sysStats", "notificationService", "trayService", "mprisService", "powerService", "audioService", "brightnessService", "networkService", "bluetoothService", "displayService", "keyboardService", "weatherService", "fileManager", "updateManager"];
